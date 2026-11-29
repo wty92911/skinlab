@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 //! Line protocol spoken by `skinlab-observe-host.exe --session`: one command
 //! per stdin line, one JSON reply per stdout line.
-//! Native components use shared-memory v17 and core ABI v3 and must be rebuilt together.
+//! Native components use shared-memory v19 and core ABI v3 and must be rebuilt together.
+//! Cross-bundle frame callbacks use a separate in-process POD ABI v1; modules stay resident.
 
 use serde::{Deserialize, Serialize};
 
@@ -142,6 +143,44 @@ pub struct MinionObjectProbe {
     pub source_control: u64,
     #[serde(default)]
     pub source_object: u64,
+    #[serde(default)]
+    pub source_candidates: Vec<WeakSourceCandidate>,
+    #[serde(default)]
+    pub attachment: Option<AttachmentProbe>,
+}
+
+/// Read-only, code-guarded parent/child attachment observation. This does not
+/// admit the entity to the skin writer or assert that parent equals skin source.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct AttachmentProbe {
+    pub read_status: u32,
+    pub actor_getter_rva: u32,
+    pub parent_getter_rva: u32,
+    pub lookup_rva: u32,
+    pub manager_slot_rva: u32,
+    pub actor_id: u32,
+    pub player_id: u32,
+    pub link_id: u32,
+    pub parent_id: u32,
+    pub child_id: u32,
+    pub parent_is_player: bool,
+    pub address: u64,
+    pub parent: u64,
+    pub prefix_hex: String,
+}
+
+/// Read-only weak-source candidates. Data and entry bytes alone do not prove
+/// that a reference identifies the object's owner or enables a skin update.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct WeakSourceCandidate {
+    pub member: u32,
+    pub entry_rva: u32,
+    pub read_status: u32,
+    pub strong: u32,
+    pub cell: u64,
+    pub control: u64,
+    pub source: u64,
+    pub entry_hex: String,
 }
 
 /// Bounded diagnostics using the known stack layout. These observations do not
@@ -318,5 +357,43 @@ mod tests {
         assert!(models.layers[0].model.is_empty());
         let serialized = serde_json::to_string(&models).unwrap();
         assert_eq!(serde_json::from_str::<StackModelsProbe>(&serialized).unwrap(), models);
+    }
+
+    #[test]
+    fn weak_source_candidates_preserve_raw_evidence_and_missing_field() {
+        let mut value = serde_json::json!({
+            "read_status": 1, "address": 0x1_2345_6789_u64, "model": "QuinnValor", "prefix_hex": "",
+            "source_candidates": [
+                {"member": 0x568, "entry_rva": 0x123456, "read_status": 1, "strong": 2,
+                 "cell": 0x1_0000_0100_u64, "control": 0x1_0000_0200_u64, "source": 0x1_0000_0300_u64,
+                 "entry_hex": "48".repeat(64)},
+                {"member": 0x570, "entry_rva": 0x234567, "read_status": 2, "strong": 0,
+                 "cell": 0, "control": 0, "source": 0, "entry_hex": "00".repeat(64)}
+            ],
+            "attachment": {
+                "read_status": 1, "actor_getter_rva": 0x29c790, "parent_getter_rva": 0x299ea0,
+                "lookup_rva": 0x52c5b0, "manager_slot_rva": 0x1cd0a20,
+                "actor_id": 0x400008eb, "player_id": 0x40000151, "link_id": 0x400008ec,
+                "parent_id": 0x40000151, "child_id": 0x400008eb, "parent_is_player": true,
+                "address": 0x1_0000_0400_u64, "parent": 0x1_0000_0300_u64, "prefix_hex": "aa".repeat(0x288)
+            }
+        });
+        let probe: MinionObjectProbe = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(probe.source_candidates.len(), 2);
+        assert_eq!(probe.source_candidates[0].source, 0x1_0000_0300);
+        assert_eq!(probe.source_candidates[0].entry_hex.len(), 128);
+        assert_eq!(probe.source_candidates[1].read_status, 2);
+        assert_eq!(probe.source_candidates[1].source, 0);
+        let attachment = probe.attachment.as_ref().unwrap();
+        assert!(attachment.parent_is_player);
+        assert_eq!(attachment.parent, 0x1_0000_0300);
+        assert_eq!(attachment.prefix_hex.len(), 0x288 * 2);
+        let serialized = serde_json::to_string(&probe).unwrap();
+        assert_eq!(serde_json::from_str::<MinionObjectProbe>(&serialized).unwrap(), probe);
+        value.as_object_mut().unwrap().remove("source_candidates");
+        value.as_object_mut().unwrap().remove("attachment");
+        let previous: MinionObjectProbe = serde_json::from_value(value).unwrap();
+        assert!(previous.source_candidates.is_empty());
+        assert!(previous.attachment.is_none());
     }
 }

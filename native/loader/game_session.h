@@ -226,40 +226,59 @@ struct GameSession:SessionBinding {
         }
     }
 };
-// One bridge remains installed until target exit. Only its frame thread owns
-// the current session; workers publish a fresh candidate through this slot.
-// A stopped session can be replaced without unloading or stacking frame hooks.
-struct SessionBridge {
+// Cross-bundle ABI v1. Each client destroys its own C++ objects in its own
+// pinned module. Only POD and callbacks cross a DLL boundary.
+struct SessionFrameClient {
+    void* context;
+    HANDLE controller;
+    void (*frame)(void*,IDXGISwapChain*);
+    uint32_t (*replacement_state)(void*); // 0=cleanly stopped, 1=active, 2=recovery
+    void (*reject)(void*,const char*);
+    void (*release)(SessionFrameClient*);
+};
+struct SessionFrameEndpoint {
+    uint64_t magic=0x534c4652414d4531ULL;
+    uint32_t size=sizeof(SessionFrameEndpoint),abi=1;
     IDXGISwapChain* chain=nullptr;
+    void* context=nullptr;
+    bool (*submit)(void*,SessionFrameClient*)=nullptr;
+};
+constexpr wchar_t session_frame_property[]=L"SkinLab.FrameBridge.937A1482-461B-494B-847B-B87921D138CC";
+// One bridge remains installed until target exit. A newer bundle transfers
+// session callbacks on its frame thread after the old session has restored.
+// Modules remain resident; no vtable stacking or runtime DLL unloading.
+struct SessionBridge {
+    SessionFrameEndpoint endpoint{};
     SlDx11Runtime* runtime=nullptr;
-    std::unique_ptr<GameSession> current;
-    std::atomic<GameSession*> pending{nullptr};
-    ~SessionBridge(){delete pending.load();}
+    SessionFrameClient* current=nullptr;
+    std::atomic<SessionFrameClient*> pending{nullptr};
+    ~SessionBridge(){if(current)current->release(current);if(auto* next=pending.load())next->release(next);}
+    static bool submit(void* context,SessionFrameClient* client) {
+        auto& bridge=*static_cast<SessionBridge*>(context);SessionFrameClient* empty=nullptr;
+        return bridge.pending.compare_exchange_strong(empty,client);
+    }
     static void frame(void* context,IDXGISwapChain* chain) {
         auto& bridge=*static_cast<SessionBridge*>(context);
-        if(bridge.current)GameSession::session_frame(bridge.current.get(),chain);
-        std::unique_ptr<GameSession> next(bridge.pending.exchange(nullptr));
+        if(bridge.current)bridge.current->frame(bridge.current->context,chain);
+        auto* next=bridge.pending.exchange(nullptr);
         if(!next)return;
-        const auto* previous=bridge.current.get();
         const char* error=nullptr;
-        if(previous) {
-            if(previous->layer.recovery||previous->work->shared->session_state==4)
+        if(bridge.current) {
+            const auto state=bridge.current->replacement_state(bridge.current->context);
+            if(state==2)
                 error="Previous session restoration is incomplete; cannot reconnect";
-            else if(!previous->finished||previous->core||previous->layer.owned||previous->work->shared->session_state!=3)
-                error="A session is already active in this module";
+            else if(state!=0)error="A session is already active in this process";
         }
         if(WaitForSingleObject(next->controller,0)!=WAIT_TIMEOUT)
             error="Controller exited before session startup";
         if(error) {
-            auto& out=*next->work->shared;copy_text(out.error,error);
-            InterlockedExchange(&out.phase,SL_O_FAILED);SetEvent(next->work->done);return;
+            next->reject(next->context,error);next->release(next);return;
         }
-        bridge.current=std::move(next);
-        GameSession::session_frame(bridge.current.get(),chain);
+        if(bridge.current)bridge.current->release(bridge.current);
+        bridge.current=next;
+        next->frame(next->context,chain);
     }
 };
-// Accessed only by the single observation worker; frame-owned state is private.
-SessionBridge* session_bridge=nullptr;
 bool start_session(const std::shared_ptr<Work>& work,const skinlab::profile::Snapshot& image,const std::vector<skinlab::profile::Result>& results) {
     std::unique_ptr<GameSession> pending(new GameSession);
     auto* s=pending.get();s->work=work;
@@ -314,21 +333,56 @@ bool start_session(const std::shared_ptr<Work>& work,const skinlab::profile::Sna
     s->controller=OpenProcess(SYNCHRONIZE,FALSE,work->shared->host_pid);
     if(!s->controller)throw std::runtime_error("Cannot retain controller lifetime handle");
     InterlockedExchange(&work->shared->startup_stage,SL_START_FRAME);
-    if(session_bridge) {
-        if(session_bridge->chain!=chain)throw std::runtime_error("Session swapchain changed; cannot reconnect");
-        auto* candidate=pending.release();GameSession* empty=nullptr;
-        if(!session_bridge->pending.compare_exchange_strong(empty,candidate)) {
-            delete candidate;throw std::runtime_error("An observation worker is already running");
-        }
+    // Serialize first publication across distinct loaded bundles. Never wait
+    // for this mutex on the render thread.
+    struct InstallLock {
+        HANDLE handle=nullptr;bool locked=false;
+        ~InstallLock(){if(locked)ReleaseMutex(handle);if(handle)CloseHandle(handle);}
+    } lock;
+    const auto mutex_name=L"Local\\SkinLabFrameBridge-"+std::to_wstring(GetCurrentProcessId());
+    lock.handle=CreateMutexW(nullptr,FALSE,mutex_name.c_str());
+    if(!lock.handle)throw std::runtime_error("Cannot retain session frame bridge lock");
+    const auto wait=WaitForSingleObject(lock.handle,1000);
+    lock.locked=wait==WAIT_OBJECT_0||wait==WAIT_ABANDONED;
+    if(!lock.locked)throw std::runtime_error("An observation worker is already running");
+    const auto window=reinterpret_cast<HWND>(work->shared->window);
+    auto* registered=GetPropW(window,session_frame_property);
+    SessionFrameEndpoint endpoint{};
+    if(registered) {
+        if(!local_copy(reinterpret_cast<uintptr_t>(registered),&endpoint,sizeof(endpoint))
+           ||endpoint.magic!=0x534c4652414d4531ULL||endpoint.size!=sizeof(endpoint)||endpoint.abi!=1
+           ||!endpoint.context||!endpoint.submit)throw std::runtime_error("Session frame bridge ABI changed; cannot reconnect");
+        if(endpoint.chain!=chain)throw std::runtime_error("Session swapchain changed; cannot reconnect");
+    }
+    auto client=std::make_unique<SessionFrameClient>();
+    client->context=s;client->controller=s->controller;client->frame=GameSession::session_frame;
+    client->replacement_state=[](void* context)->uint32_t {
+        const auto& previous=*static_cast<GameSession*>(context);
+        if(previous.layer.recovery||previous.work->shared->session_state==4)return 2;
+        return previous.finished&&!previous.core&&!previous.layer.owned&&previous.work->shared->session_state==3?0:1;
+    };
+    client->reject=[](void* context,const char* error) {
+        const auto& session=*static_cast<GameSession*>(context);auto& out=*session.work->shared;
+        copy_text(out.error,error);InterlockedExchange(&out.phase,SL_O_FAILED);SetEvent(session.work->done);
+    };
+    client->release=[](SessionFrameClient* value){delete static_cast<GameSession*>(value->context);delete value;};
+    if(registered) {
+        if(!endpoint.submit(endpoint.context,client.get()))throw std::runtime_error("An observation worker is already running");
+        pending.release();client.release();
     } else {
         std::unique_ptr<SessionBridge> bridge(new SessionBridge);
-        bridge->chain=chain;bridge->pending=pending.release();
+        bridge->endpoint.chain=chain;bridge->endpoint.context=bridge.get();bridge->endpoint.submit=SessionBridge::submit;
+        // Publish before attach; roll back the property if attach fails. The
+        // install lock prevents another worker seeing a half-created bridge.
+        if(!SetPropW(window,session_frame_property,reinterpret_cast<HANDLE>(&bridge->endpoint)))
+            throw std::runtime_error("Cannot publish session frame bridge");
         SlDx11Config cfg{};cfg.struct_size=sizeof(cfg);cfg.binding_kind=s->config.binding_kind;
         cfg.chain=chain;cfg.context=bridge.get();cfg.thread_binding=1;cfg.on_control_frame=SessionBridge::frame;
+        bridge->pending=client.release();pending.release();
         // Present may arrive as soon as attach changes the vtable.
         const auto result=sl_dx11_attach(&cfg,&bridge->runtime);
-        if(result!=SL_OK)throw std::runtime_error("Cannot attach session frame bridge");
-        session_bridge=bridge.release();
+        if(result!=SL_OK){RemovePropW(window,session_frame_property);throw std::runtime_error("Cannot attach session frame bridge");}
+        bridge.release();
     }
     return true;
 }

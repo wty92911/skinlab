@@ -7,6 +7,7 @@ struct SessionProbeSites {
     uint32_t rvas[SL_CODE_PROBES]{};
     uint32_t minion_slot=0,minion_context=0,minion_callee=0;
     uint32_t owner_candidate=0,owner_context=0;
+    uint32_t owner_entries[16]{},owner_entry_count=0;
 };
 SessionProbeSites session_probe_sites(const skinlab::profile::Snapshot& image,
                                       const std::vector<skinlab::profile::Result>& results) {
@@ -64,6 +65,21 @@ SessionProbeSites session_probe_sites(const skinlab::profile::Snapshot& image,
         int32_t displacement=0;std::memcpy(&displacement,call+1,4);
         const int64_t rva=int64_t(sites.rvas[0])+0xa1+displacement;
         if(rva>0&&rva<sites.image_size)sites.rvas[3]=uint32_t(rva);
+    }
+    // Read-only candidates for source kinds other than the ordinary skin
+    // source. Admit their member layout only through the same complete weak
+    // accessor body, not by guessing adjacent holder-shaped object fields.
+    for(const auto& region:image.regions)for(size_t i=0;i+64<=region.bytes.size();++i) {
+        const auto* code=region.bytes.data()+i;
+        if(code[0]!=0x48||code[1]!=0x81||code[2]!=0xc1||code[7]!=0xe9)continue;
+        WeakSkinSource candidate{};const auto rva=region.rva+uint32_t(i);
+        if(!candidate.bind(image.module_base,image.image_size,rva))continue;
+        bool duplicate=false;
+        for(uint32_t j=0;j<sites.owner_entry_count;++j) {
+            WeakSkinSource prior{};
+            if(prior.bind(image.module_base,image.image_size,sites.owner_entries[j])&&prior.member==candidate.member)duplicate=true;
+        }
+        if(!duplicate&&sites.owner_entry_count<16)sites.owner_entries[sites.owner_entry_count++]=rva;
     }
     return sites;
 }
@@ -157,11 +173,18 @@ void collect_stack_probe(const SlConfig& config,const SessionProbeSites& sites,
         out.models={};out.models.read_status=out.read_status;return;
     }
     if(sites.minion_slot&&sites.minion_context&&sites.minion_context<sites.image_size
-       &&sites.image_size-sites.minion_context>=1024)
+       &&sites.image_size-sites.minion_context>=1024) {
+        // Inspect uses the same verified read-only resolver as owner-links
+        // observation. Failure to bind leaves source status unknown; it must
+        // not prevent model discovery or enable an object update.
+        WeakSkinSource source{};
+        const bool bound=source.bind(sites.image_base,sites.image_size,sites.owner_candidate);
         collect_minion_probe(config,sites.image_base+sites.minion_slot,sites.minion_slot,
             sites.image_base+sites.minion_context,sites.minion_context,
             sites.minion_callee?sites.image_base+sites.minion_callee:0,sites.minion_callee,
-            out.models.base.read_status==1?out.models.base.model:"",out.minions);
+            out.models.base.read_status==1?out.models.base.model:"",out.minions,bound?&source:nullptr,
+            sites.image_base,sites.image_size,sites.owner_entries,sites.owner_entry_count);
+    }
     auto candidate_code=[&](uint32_t rva,SlCodeProbe& code) {
         code={};code.rva=rva;uint8_t again[sizeof(code.bytes)]{};
         if(!rva||rva>=sites.image_size)return;

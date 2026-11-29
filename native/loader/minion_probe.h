@@ -1,9 +1,23 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Bounded read-only discovery. Pointer-shaped manager fields and resource model
 // matches are candidates, never a verified enumeration, spawn ID or owner.
+bool minion_probe_model(const char* champion,const char* model) {
+    if(!champion||!model)return false;
+    for(const auto& rule:SummonSkinSync::resource_rules)
+        if(!std::strcmp(champion,rule.champion)&&!std::strcmp(model,rule.model))return true;
+    // Resource-backed investigation candidates only. A trap or an alternate
+    // character is not admitted to the summon writer by appearing in a probe.
+    static constexpr SummonSkinSync::Rule candidates[]={
+        {"Teemo","TeemoMushroom"},
+    };
+    for(const auto& rule:candidates)
+        if(!std::strcmp(champion,rule.champion)&&!std::strcmp(model,rule.model))return true;
+    return false;
+}
 void collect_minion_probe(const SlConfig& config,uintptr_t slot,uint32_t slot_rva,
                           uintptr_t context,uint32_t context_rva,uintptr_t callee,uint32_t callee_rva,
-                          const char* champion,SlMinionProbe& out,const WeakSkinSource* sources=nullptr) {
+                          const char* champion,SlMinionProbe& out,const WeakSkinSource* sources=nullptr,
+                          uintptr_t image_base=0,uint32_t image_size=0,const uint32_t* source_entries=nullptr,uint32_t source_entry_count=0) {
     out={};out.slot_rva=slot_rva;out.context_rva=context_rva;out.callee_rva=callee_rva;
     out.player=reinterpret_cast<uintptr_t>(config.object_data);
     if(!slot)return;
@@ -42,10 +56,7 @@ void collect_minion_probe(const SlConfig& config,uintptr_t slot,uint32_t slot_rv
             uintptr_t name=0;uint32_t length=0;char model[96]{};
             if(!local_copy(stack+0x18,&name,8)||!local_copy(stack+0x20,&length,4)||!length||length>=sizeof(model)
                ||!local_copy(name,model,size_t(length)+1)||model[length]||std::memchr(model,0,length))continue;
-            bool candidate=false;
-            for(const auto& rule:SummonSkinSync::resource_rules)
-                if(!std::strcmp(champion,rule.champion)&&!std::strcmp(model,rule.model)){candidate=true;break;}
-            if(!candidate||out.object_count>=4)continue;
+            if(!minion_probe_model(champion,model)||out.object_count>=4)continue;
             auto& sample=out.objects[out.object_count++];sample.address=object;std::memcpy(sample.model,model,size_t(length)+1);
             if(!local_copy(object,sample.prefix,sizeof(sample.prefix))){sample.read_status=2;continue;}
             uint8_t reread[sizeof(sample.prefix)]{};
@@ -90,7 +101,73 @@ void collect_minion_probe(const SlConfig& config,uintptr_t slot,uint32_t slot_rv
                 object.source_status=link.status;object.source_strong=link.strong;
                 object.source_cell=link.cell;object.source_control=link.control;object.source_object=link.source;
             }
+            if(object.counted_member&&source_entries)for(uint32_t entry=0;entry<std::min<uint32_t>(source_entry_count,16);++entry) {
+                WeakSkinSource candidate{};
+                if(!candidate.bind(image_base,image_size,source_entries[entry]))continue;
+                auto& value=object.source_candidates[object.source_candidate_count++];
+                value.member=candidate.member;value.entry_rva=source_entries[entry];
+                const auto link=candidate.read(uintptr_t(object.address));
+                value.read_status=link.status;value.strong=link.strong;value.cell=link.cell;value.control=link.control;value.source=link.source;
+                uint8_t again[sizeof(value.entry)]{};
+                if(!local_copy(image_base+value.entry_rva,value.entry,sizeof(value.entry))
+                   ||!local_copy(image_base+value.entry_rva,again,sizeof(again))||std::memcmp(value.entry,again,sizeof(again))) {
+                    std::memset(value.entry,0,sizeof(value.entry));value.read_status=5;
+                }
+            }
+            // Discovery only: holder-shaped spans resolving to the local
+            // player still lack an engine accessor/ownership proof. An entry
+            // RVA of zero distinguishes them from body-verified candidates.
+            if(object.counted_member)for(uint32_t member=16;member+16<=object.prefix_size&&object.source_candidate_count<16;member+=8) {
+                if(GetTickCount64()-started>40){out.budget_exhausted=1;break;}
+                bool duplicate=false;
+                for(uint32_t entry=0;entry<object.source_candidate_count;++entry)
+                    if(object.source_candidates[entry].member==member)duplicate=true;
+                if(duplicate)continue;
+                WeakSkinSource candidate{};candidate.member=member;
+                const auto link=candidate.read(uintptr_t(object.address));
+                if(link.status!=1||link.source!=out.player||!link.strong)continue;
+                auto& value=object.source_candidates[object.source_candidate_count++];
+                value.member=member;value.read_status=link.status;value.strong=link.strong;
+                value.cell=link.cell;value.control=link.control;value.source=link.source;
+            }
         }
     }
+    // The ordinary weak skin-source is null on the captured R bird. Observe
+    // its separate attachment graph only after complete code-body admission.
+    // This capture remains diagnostic. The writer resolves and seals its own
+    // current relation rather than reusing any observed pointer or prefix.
+    if(!std::strcmp(champion,"Quinn")) {
+        AttachmentProbe attachment{};
+        const bool bound=attachment.bind(image_base,image_size);
+        for(uint32_t i=0;i<out.object_count;++i) {
+            auto& object=out.objects[i];
+            if(object.read_status!=1||!object.counted_member||std::strcmp(object.model,"QuinnValor"))continue;
+            object.attachment.read_status=7;
+            if(!bound)continue;
+            attachment.capture(uintptr_t(object.address),uintptr_t(out.player),object.attachment);
+            uint8_t prefix_again[sizeof(object.prefix)]{};uint32_t status=1;
+            if(!local_copy(uintptr_t(object.address),prefix_again,sizeof(prefix_again)))status=2;
+            else if(std::memcmp(prefix_again,object.prefix,sizeof(prefix_again)))status=5;
+            if(status!=1) {
+                object.read_status=status;object.prefix_size=0;std::memset(object.prefix,0,sizeof(object.prefix));
+                object.source_status=status;object.source_cell=object.source_control=object.source_object=0;
+                object.source_strong=object.source_candidate_count=0;
+                object.attachment={};object.attachment.read_status=status;
+            }
+        }
+        // Attachment resolution extends the observation interval. Bind it to
+        // the original counted membership as well as the original raw prefix.
+        uintptr_t manager_after=0;uint8_t prefix_again[sizeof(out.manager_prefix)]{};
+        if(!local_copy(slot,&manager_after,8)||!local_copy(manager,prefix_again,sizeof(prefix_again))){out={};out.read_status=2;return;}
+        if(manager_after!=manager||std::memcmp(prefix_again,out.manager_prefix,sizeof(prefix_again))){out={};out.read_status=5;return;}
+        if(count<=capacity&&capacity<=4096)for(uint32_t i=0;i<out.array_count;++i) {
+            const auto& array=out.arrays[i];
+            if(array.field_offset!=8||array.address!=data||count>array.size/8)continue;
+            uint8_t entries[sizeof(array.bytes)]{};const auto bytes=size_t(count)*8;
+            if(bytes&&!local_copy(data,entries,bytes)){out={};out.read_status=2;return;}
+            if(std::memcmp(entries,array.bytes,bytes)){out={};out.read_status=5;return;}
+        }
+    }
+    if(config.generation(config.context)!=config.expected_generation){out={};out.read_status=4;return;}
     out.read_status=1;
 }

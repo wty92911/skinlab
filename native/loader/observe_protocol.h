@@ -5,12 +5,12 @@
 #include <string>
 
 constexpr uint64_t SL_OBSERVE_MAGIC=0x534c4f4253303031ULL;
-constexpr uint32_t SL_OBSERVE_VERSION=17,SL_OBSERVE_RULES=18,SL_STACK_CONTEXTS=6,SL_CODE_PROBES=13;
+constexpr uint32_t SL_OBSERVE_VERSION=19,SL_OBSERVE_RULES=18,SL_STACK_CONTEXTS=6,SL_CODE_PROBES=13;
 constexpr uint32_t SL_STACK_PROBE_VERSION=2,SL_MODEL_PROBES=8;
 constexpr wchar_t SL_OBSERVE_MESSAGE[]=L"SkinLab.NativeSession.74576016-9FBC-486A-98EB-C98B41960012";
 enum : LONG {SL_O_ARMED=1,SL_O_RUNNING,SL_O_COMPLETE,SL_O_FAILED};
 enum : LONG {SL_START_MESSAGE,SL_START_COLLECT,SL_START_HASH,SL_START_SCAN,SL_START_BIND,SL_START_FRAME,SL_START_READY};
-enum : UINT {SL_O_FIXTURE_QUERY=WM_APP+0x630,SL_O_FIXTURE_REFRESH_RESULT};
+enum : UINT {SL_O_FIXTURE_QUERY=WM_APP+0x630,SL_O_FIXTURE_REFRESH_RESULT,SL_O_FIXTURE_VTABLE};
 struct SlObserveResult {
     uint32_t state,has_candidate,match_count,match_count_capped;
     uint32_t match_rvas[2];
@@ -36,6 +36,17 @@ struct SlMinionArrayProbe {
     uint64_t address;
     uint8_t bytes[2048];
 };
+struct SlWeakSourceCandidate {
+    uint32_t member,entry_rva,read_status,strong;
+    uint64_t cell,control,source;
+    uint8_t entry[64];
+};
+struct SlAttachmentProbe {
+    uint32_t read_status,prefix_size,actor_getter_rva,parent_getter_rva,lookup_rva,manager_slot_rva;
+    uint32_t actor_id,player_id,link_id,parent_id,child_id,parent_is_player;
+    uint64_t address,parent;
+    uint8_t prefix[0x288];
+};
 struct SlMinionObjectProbe {
     uint32_t read_status,prefix_size;
     uint32_t counted_member,source_status,source_strong;
@@ -43,6 +54,9 @@ struct SlMinionObjectProbe {
     uint64_t source_cell,source_control,source_object;
     char model[96];
     uint8_t prefix[16384];
+    uint32_t source_candidate_count;
+    SlWeakSourceCandidate source_candidates[16];
+    SlAttachmentProbe attachment;
 };
 // Candidate spans only: no manager/member/owner layout is asserted here.
 struct SlMinionProbe {

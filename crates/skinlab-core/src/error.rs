@@ -94,6 +94,11 @@ const FRAGMENTS: &[(&str, HostFailureKind, &str)] = &[
         "上次会话尚未完成恢复，请返回原窗口恢复原皮；若已退出，请等待下一局",
     ),
     ("Session swapchain changed", HostFailureKind::TargetChanged, "游戏画面对象已变化，请在下一局接入"),
+    (
+        "Session frame bridge ABI changed",
+        HostFailureKind::TargetChanged,
+        "本局组件的调试接口不兼容，请在下一局使用新版本",
+    ),
     ("Requested PID does not have", HostFailureKind::WrongImage, "该进程不是英雄联盟对局进程"),
     ("Target disk SHA256", HostFailureKind::BuildMismatch, "游戏文件与已验证版本不一致"),
     ("Target process has exited", HostFailureKind::TargetExited, "对局进程已退出"),

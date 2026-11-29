@@ -61,6 +61,7 @@ void copy_text(char (&out)[192],const std::string& text) {
     const size_t count=std::min<size_t>(text.size(),sizeof(out)-1);
     std::memcpy(out,text.data(),count);out[count]=0;
 }
+#include "runtime_capture.h"
 #include "skin_resource_update.h"
 #include "session_binding.h"
 #include "lux_forms.h"
@@ -71,6 +72,7 @@ void copy_text(char (&out)[192],const std::string& text) {
 #include "skin_catalog.h"
 #include "model_probe.h"
 #include "owner_link.h"
+#include "attachment_probe.h"
 #include "minion_binding.h"
 #include "minion_probe.h"
 #include "owner_probe.h"
@@ -100,6 +102,7 @@ DWORD WINAPI observe(void* parameter) {
             InterlockedExchange(&out.startup_stage,SL_START_HASH);
             const auto hash=sl_observe_snapshot_hash(image);
             std::memcpy(out.snapshot_hash,hash.data(),hash.size());out.snapshot_hash_present=1;
+            if(out.request_session==6)capture_runtime_image(image,out.target_pid,out.nonce);
             InterlockedExchange(&out.startup_stage,SL_START_SCAN);
             const auto results=skinlab::profile::analyze(image,skinlab::profile::recovered_rules(),
                                                         skinlab::profile::read_current_rva,&image);

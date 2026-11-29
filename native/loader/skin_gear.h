@@ -5,15 +5,29 @@ struct SkinGearSync {
     // 16.23 update selects stack+0x18 (or the top 0xA0-byte layer), then
     // reads its +0x84 gear byte. This is a member offset, not a code RVA.
     static constexpr uintptr_t gear_offset=0x18+0x84;
-    static constexpr uint8_t default_gear=0xff,gear_count=6;
+    static constexpr uint8_t default_gear=0xff;
+    struct Rule {const char* model;uint32_t first,last;uint8_t count;};
+    // WAD gear families, independently checked with frame-thread snapshots.
+    // These counts admit existing game states, not user-selectable forms.
+    inline static constexpr Rule rules[]={
+        {"Katarina",29,36,6},
+        {"MissFortune",69,75,3},
+    };
     const char* champion=nullptr;
     DWORD thread=0;
     uint32_t original_skin=0,before_skin=0,target_skin=0;
     uint8_t original_gear=default_gear,before_gear=default_gear,target_gear=default_gear;
     bool initialized=false,transaction=false,restoring=false;
 
-    bool enabled() const {return champion&&!std::strcmp(champion,"Katarina");}
-    static bool special(uint32_t skin) {return skin>=29&&skin<=36;}
+    bool enabled() const {
+        for(const auto& rule:rules)if(champion&&!std::strcmp(champion,rule.model))return true;
+        return false;
+    }
+    const Rule* rule(uint32_t skin) const {
+        for(const auto& rule:rules)
+            if(champion&&!std::strcmp(champion,rule.model)&&skin>=rule.first&&skin<=rule.last)return &rule;
+        return nullptr;
+    }
     SlStatus guard(const SlConfig& config,uintptr_t stack) const {
         if(thread!=GetCurrentThreadId())return SL_WRONG_THREAD;
         if(stack!=reinterpret_cast<uintptr_t>(config.object_data)+config.layout.character_stack_offset)return SL_INVALID_ARGUMENT;
@@ -21,9 +35,11 @@ struct SkinGearSync {
     }
     SlStatus read(const SlConfig& config,uintptr_t stack,uint32_t& skin,uint8_t& gear) const {
         const auto status=guard(config,stack);if(status!=SL_OK)return status;
-        uintptr_t name=0;char model[sizeof("Katarina")]{};
+        uintptr_t name=0;char model[96]{};
+        if(!enabled())return SL_INVALID_ARGUMENT;
+        const auto length=std::strlen(champion)+1;
         if(!local_copy(stack+skinlab::league::kStackModelPointerOffset,&name,sizeof(name))
-           ||!local_copy(name,model,sizeof(model))||std::memcmp(model,"Katarina",sizeof(model))
+           ||!local_copy(name,model,length)||std::memcmp(model,champion,length)
            ||!local_copy(stack+config.layout.stack_skin_offset,&skin,sizeof(skin))
            ||!local_copy(stack+gear_offset,&gear,sizeof(gear)))return SL_INCONSISTENT_STATE;
         return guard(config,stack);
@@ -44,8 +60,8 @@ struct SkinGearSync {
         if(restore&&selected!=original_skin)return SL_INVALID_ARGUMENT;
         target_skin=selected;restoring=restore;target_gear=before_gear;
         if(restore)target_gear=original_gear;
-        else if(special(selected))target_gear=before_gear<gear_count?before_gear:0;
-        else if(special(before_skin))target_gear=special(original_skin)?default_gear:original_gear;
+        else if(const auto* selected_rule=rule(selected))target_gear=before_gear<selected_rule->count?before_gear:0;
+        else if(rule(before_skin))target_gear=rule(original_skin)?default_gear:original_gear;
         transaction=true;return SL_OK;
     }
     SlStatus synchronize(const SlConfig& config,uintptr_t stack,bool& changed,bool commit=true) const {
@@ -57,9 +73,10 @@ struct SkinGearSync {
         uint8_t desired=0;
         if(skin==target_skin) {
             desired=target_gear;
-            // The game can naturally advance the six knives. Only initialize
+            // The game can naturally change weapons. Only initialize
             // an invalid gear; a restore and a rollback require exact bytes.
-            if(!restoring&&special(skin)&&gear<gear_count)desired=gear;
+            const auto* selected_rule=rule(skin);
+            if(!restoring&&selected_rule&&gear<selected_rule->count)desired=gear;
         } else if(skin==before_skin)desired=before_gear;
         else return SL_INCONSISTENT_STATE;
         changed=gear!=desired;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 struct MinionBindingFixture {
     struct Object {
-        alignas(8) uint8_t data[0x600]{},control[16]{};
+        alignas(8) uint8_t data[0xc00]{},control[16]{};
         uintptr_t source=0;
         uint32_t refreshes=0,failures=0;
     };

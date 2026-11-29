@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Read-only 16.23 attachment resolver. Callers admit specific resource pairs
+// separately; this resolver never changes game fields or calls game functions.
+// Static evidence: 29E650 creates the 0x288 entity after an ancestor-cycle
+// check; 2A2430 initializes parent/child IDs at +1B8/+1BC; 2D6F00 maintains
+// the child's +B58 backlink. All addresses below are image RVAs, not fields.
+struct AttachmentProbe {
+    static constexpr uint32_t actor_getter=0x29c790,parent_getter=0x299ea0;
+    static constexpr uint32_t lookup_entry=0x52c5b0,type_getter=0x29ac40;
+    static constexpr uint32_t manager_slot=0x1cd0a20,invalid_id_slot=0x1d01db0;
+    static constexpr uint32_t type_table=0x18a5480;
+    // Verified complete accessor bodies from the read-only runtime image.
+    // Code bytes are never executed or patched by this probe.
+    inline static constexpr uint8_t actor_code[]={
+        0x48,0x89,0x5c,0x24,0x08,0x57,0x48,0x83,0xec,0x20,0x8b,0x91,0x58,0x0b,0x00,0x00,
+        0x48,0x8b,0xd9,0x48,0x8b,0x0d,0x76,0x42,0xa3,0x01,0xe8,0x01,0xfe,0x28,0x00,0x48,
+        0x8b,0xf8,0x48,0x85,0xc0,0x74,0x37,0x48,0x8b,0x10,0x48,0x8b,0xc8,0xff,0x52,0x08,
+        0x4c,0x8d,0x05,0xb9,0x78,0xa3,0x01,0x48,0x8b,0xd7,0x48,0x8b,0xc8,0xe8,0x4e,0xf7,
+        0xcf,0x00,0x48,0x85,0xc0,0x74,0x17,0x48,0x8b,0x08,0x48,0x8b,0x51,0x60,0x48,0x8b,
+        0xc8,0x48,0x8b,0x5c,0x24,0x30,0x48,0x83,0xc4,0x20,0x5f,0x48,0xff,0xe2,0x48,0x8d,
+        0x83,0x38,0x3c,0x00,0x00,0xf3,0x0f,0x10,0x00,0x0f,0x2e,0x05,0x30,0xe3,0x5f,0x01,
+        0x7a,0x09,0x75,0x07,0x48,0x8d,0x83,0x68,0x01,0x00,0x00,0x48,0x8b,0x5c,0x24,0x30,
+        0x48,0x83,0xc4,0x20,0x5f,0xc3,
+    };
+    inline static constexpr uint8_t parent_code[]={
+        0x48,0x83,0xec,0x28,0x8b,0x91,0xb8,0x01,0x00,0x00,0x48,0x8b,0x0d,0x6f,0x6b,0xa3,
+        0x01,0xe8,0xfa,0x26,0x29,0x00,0x48,0x8b,0xd0,0x48,0x85,0xc0,0x74,0x2c,0x8b,0x48,
+        0x40,0xc1,0xc9,0x12,0x81,0xc1,0xcb,0x05,0xc8,0xf2,0xc1,0xc9,0x11,0x81,0xf1,0xf7,
+        0x38,0x00,0x00,0x81,0xc1,0xcb,0x05,0x00,0x00,0x0f,0xba,0xe1,0x0f,0x73,0x0b,0x48,
+        0x05,0x78,0x01,0x00,0x00,0x48,0x83,0xc4,0x28,0xc3,0x48,0x85,0xd2,0x74,0x2a,0x8b,
+        0x40,0x40,0xc1,0xc8,0x12,0x05,0xcb,0x05,0xc8,0xf2,0xc1,0xc8,0x11,0x35,0xf7,0x00,
+        0x00,0x00,0x2d,0x35,0x02,0x00,0x00,0x0f,0xba,0xe0,0x0a,0x73,0x0c,0x48,0x8d,0x82,
+        0x50,0x0b,0x00,0x00,0x48,0x83,0xc4,0x28,0xc3,0x33,0xc0,0x48,0x83,0xc4,0x28,0xc3,
+    };
+    inline static constexpr uint8_t lookup_code[]={
+        0x3b,0x15,0xfa,0x57,0x7d,0x01,0x74,0x44,0x4c,0x8b,0x41,0x38,0x49,0x8b,0xc8,0x49,
+        0x8b,0x40,0x08,0x80,0x78,0x19,0x00,0x75,0x1e,0x0f,0x1f,0x80,0x00,0x00,0x00,0x00,
+        0x39,0x50,0x20,0x73,0x06,0x48,0x83,0xc0,0x10,0xeb,0x03,0x48,0x8b,0xc8,0x48,0x8b,
+        0x00,0x80,0x78,0x19,0x00,0x74,0xe9,0x80,0x79,0x19,0x00,0x75,0x0f,0x3b,0x51,0x20,
+        0x72,0x0a,0x4c,0x3b,0xc1,0x74,0x05,0x48,0x8b,0x41,0x28,0xc3,0x33,0xc0,0xc3,
+    };
+    inline static constexpr uint8_t type_code[]={
+        0x48,0x8d,0x05,0x39,0x94,0xa3,0x01,0xc3,
+    };
+    inline static constexpr uint8_t child_code[]={
+        0x40,0x53,0x48,0x83,0xec,0x20,0x8b,0x91,0xbc,0x01,0x00,0x00,0x48,0x8b,0x0d,0xfd,
+        0x8b,0xa3,0x01,0xe8,0x88,0x47,0x29,0x00,0x48,0x8b,0xd8,0x48,0x85,0xc0,0x75,0x06,
+        0x48,0x83,0xc4,0x20,0x5b,0xc3,0x48,0x8b,0x00,0x48,0x8b,0xcb,0xff,0x50,0x08,0x4c,
+        0x8d,0x05,0xaa,0xa8,0xa3,0x01,0x48,0x8b,0xd3,0x48,0x8b,0xc8,0xe8,0xcf,0x40,0xd0,
+        0x00,0x48,0x8b,0xd8,0x48,0x85,0xc0,0x74,0x28,0x48,0x8d,0x48,0x10,0x48,0x8b,0x40,
+        0x10,0xff,0x50,0x10,0x48,0x8b,0xc8,0xe8,0x34,0xc9,0xfb,0xff,0x48,0x8b,0xc8,0x48,
+        0x85,0xc0,0x74,0x0a,0x33,0xc0,0x80,0x79,0x18,0x01,0x48,0x0f,0x44,0xd8,0x48,0x8b,
+        0xc3,0x48,0x83,0xc4,0x20,0x5b,0xc3,
+    };
+    uintptr_t base=0;
+    uint32_t size=0;
+    bool bind(uintptr_t image,uint32_t image_size) {
+        base=0;size=0;
+        if(!image||image>UINTPTR_MAX-image_size||image_size<invalid_id_slot+4)return false;
+        struct Body {uint32_t rva;const uint8_t* bytes;size_t size;};
+        const Body bodies[]={{actor_getter,actor_code,sizeof(actor_code)},
+            {parent_getter,parent_code,sizeof(parent_code)},
+            {lookup_entry,lookup_code,sizeof(lookup_code)},
+            {type_getter,type_code,sizeof(type_code)},
+            {0x297e10,child_code,sizeof(child_code)}};
+        uint8_t code[256]{},again[256]{};
+        for(const auto& body:bodies) {
+            if(body.size>sizeof(code)||body.rva>=image_size||image_size-body.rva<body.size
+               ||!local_copy(image+body.rva,code,body.size)||std::memcmp(code,body.bytes,body.size)
+               ||!local_copy(image+body.rva,again,body.size)||std::memcmp(code,again,body.size))return false;
+        }
+        uintptr_t entry=0;
+        if(!local_copy(image+type_table+8,&entry,8)||entry!=image+type_getter)return false;
+        base=image;size=image_size;return true;
+    }
+    // Mirror only the observed std::map search in lookup_entry: manager+38,
+    // head+8=root, node+0/+10=children, +19=is_nil, +20=key, +28=value.
+    // No game calls, reference-count changes, unbounded enumeration or cache.
+    uint32_t lookup(uint32_t id,uintptr_t& object) const {
+        object=0;if(!base)return 7;
+        uintptr_t manager=0,head=0,root=0;uint32_t invalid=0;
+        if(!local_copy(base+manager_slot,&manager,8)||manager>UINTPTR_MAX-0x40
+           ||!local_copy(base+invalid_id_slot,&invalid,4)||!local_copy(manager+0x38,&head,8)
+           ||head>UINTPTR_MAX-0x20||!local_copy(head+8,&root,8))return 2;
+        if(id==invalid)return 1;
+        uintptr_t addresses[64]{};uint8_t nodes[64][0x30]{};size_t used=0;
+        auto at=root;
+        while(true) {
+            if(used==64)return 3;
+            for(size_t i=0;i<used;++i)if(addresses[i]==at)return 3;
+            auto* node=nodes[used];addresses[used++]=at;
+            if(at>UINTPTR_MAX-0x30||!local_copy(at,node,0x30))return 2;
+            if(node[0x19]>1)return 3;
+            if(node[0x19])break;
+            uint32_t key=0;std::memcpy(&key,node+0x20,4);
+            if(key==id){std::memcpy(&object,node+0x28,8);break;}
+            std::memcpy(&at,node+(key<id?0x10:0),8);
+        }
+        uint8_t again[0x30]{};
+        for(size_t i=0;i<used;++i)
+            if(!local_copy(addresses[i],again,sizeof(again)))return 2;
+            else if(std::memcmp(again,nodes[i],sizeof(again)))return 5;
+        uintptr_t manager_after=0,head_after=0,root_after=0;uint32_t invalid_after=0;
+        if(!local_copy(base+manager_slot,&manager_after,8)||!local_copy(manager+0x38,&head_after,8)
+           ||!local_copy(head+8,&root_after,8)||!local_copy(base+invalid_id_slot,&invalid_after,4))return 2;
+        if(manager!=manager_after||head!=head_after||root!=root_after||invalid!=invalid_after)return 5;
+        if(object) {
+            uint32_t stamp=0;
+            if(object>UINTPTR_MAX-0x84||!local_copy(object+0x80,&stamp,4))return 2;
+            if(stamp!=id)return 5;
+        }
+        return 1;
+    }
+    void capture(uintptr_t actor,uintptr_t player,SlAttachmentProbe& out) const {
+        out={};out.read_status=7;if(!base)return;
+        out.actor_getter_rva=actor_getter;out.parent_getter_rva=parent_getter;
+        out.lookup_rva=lookup_entry;out.manager_slot_rva=manager_slot;
+        uint32_t id=0,player_id=0,link=0;
+        if(actor>UINTPTR_MAX-0xb5c||player>UINTPTR_MAX-0x84
+           ||!local_copy(actor+0x80,&id,4)||!local_copy(player+0x80,&player_id,4)
+           ||!local_copy(actor+0xb58,&link,4)){out.read_status=2;return;}
+        out.actor_id=id;out.player_id=player_id;out.link_id=link;
+        uintptr_t current=0,entity=0,parent=0;
+        auto status=lookup(id,current);
+        if(status!=1||current!=actor){out.read_status=status==1?5:status;return;}
+        status=lookup(player_id,current);
+        if(status!=1||current!=player){out.read_status=status==1?5:status;return;}
+        status=lookup(link,entity);out.address=entity;
+        if(status!=1||!entity){out.read_status=status;return;}
+        uint8_t prefix[0x288]{},again[sizeof(prefix)]{};
+        if(entity>UINTPTR_MAX-sizeof(prefix)||!local_copy(entity,prefix,sizeof(prefix))
+           ||!local_copy(entity,again,sizeof(again))){out.read_status=2;return;}
+        if(std::memcmp(prefix,again,sizeof(prefix))){out.read_status=5;return;}
+        uintptr_t table=0,entry=0;uint32_t entity_id=0;
+        std::memcpy(&table,prefix,8);std::memcpy(&entity_id,prefix+0x80,4);
+        if(table!=base+type_table||entity_id!=link){out.read_status=7;return;}
+        if(!local_copy(table+8,&entry,8)){out.read_status=2;return;}
+        if(entry!=base+type_getter){out.read_status=7;return;}
+        std::memcpy(&out.parent_id,prefix+0x1b8,4);std::memcpy(&out.child_id,prefix+0x1bc,4);
+        status=lookup(out.parent_id,parent);out.parent=parent;
+        if(status!=1){out.read_status=status;return;}
+        uint32_t id_after=0,link_after=0,player_after=0;
+        status=lookup(link,current);
+        if(status!=1||current!=entity){out.read_status=status==1?5:status;return;}
+        status=lookup(id,current);
+        if(status!=1||current!=actor){out.read_status=status==1?5:status;return;}
+        status=lookup(player_id,current);
+        if(status!=1||current!=player){out.read_status=status==1?5:status;return;}
+        if(!local_copy(entity,again,sizeof(again))||!local_copy(actor+0x80,&id_after,4)
+           ||!local_copy(actor+0xb58,&link_after,4)||!local_copy(player+0x80,&player_after,4)){
+            out.read_status=2;return;
+        }
+        if(id!=id_after||link!=link_after||player_id!=player_after||std::memcmp(prefix,again,sizeof(prefix))){
+            out.read_status=5;return;
+        }
+        out.parent_is_player=parent==player&&out.parent_id==player_id&&out.child_id==id;
+        std::memcpy(out.prefix,prefix,sizeof(prefix));out.prefix_size=sizeof(prefix);out.read_status=1;
+    }
+};

@@ -28,8 +28,11 @@ bool local_copy(uintptr_t address,void* output,size_t size) {
 #include "skin_catalog.h"
 #include "owner_link.h"
 #include "owner_link_fixture.h"
+#include "attachment_probe.h"
 #include "minion_binding.h"
 #include "minion_binding_fixture.h"
+#include "attachment_probe_fixture.h"
+#include "attachment_binding_fixture.h"
 #include "minion_probe.h"
 #include "minion_probe_fixture.h"
 #include "owner_probe.h"
@@ -168,7 +171,7 @@ struct GearFixture {
         return f.gears.synchronize(f.config,f.stack(),changed,false)==SL_OK&&!changed;
     }
     bool initialize(uint32_t original,uint8_t initial,const char* champion="Katarina") {
-        const char* model="Katarina";
+        const char* model=champion;
         std::memcpy(object+0x98,&model,sizeof(model));
         std::memcpy(object+0x20,&original,4);std::memcpy(object+0xb8,&original,4);gear()=initial;
         config.struct_size=sizeof(config);config.abi_version=SL_ABI_VERSION;config.binding_kind=SL_BINDING_LOCAL_FIXTURE;
@@ -225,6 +228,26 @@ bool check_skin_gear() {
     }
     GearFixture other{};
     if(!other.initialize(0,0xff,"Viego")||other.apply(29)!=SL_OK||other.gear()!=0xff||other.restore()!=SL_OK)return false;
+    // MVP T1's three gun gears share the transaction with Battle Queen.
+    // Its six chromas use the same family; other MF skins remain untouched.
+    GearFixture guns{};
+    if(!guns.initialize(0,0xff,"MissFortune")||guns.apply(29)!=SL_OK||guns.gear()!=0xff
+       ||guns.apply(69)!=SL_OK||guns.gear()!=0)return false;
+    guns.gear()=2;
+    for(uint32_t chroma=70;chroma<=75;++chroma)
+        if(guns.apply(chroma)!=SL_OK||guns.gear()!=2)return false;
+    guns.fail_next=true;
+    if(guns.apply(1)!=SL_UPDATE_FAILED||guns.skin()!=75||guns.gear()!=2
+       ||guns.apply(1)!=SL_OK||guns.gear()!=0xff||guns.restore()!=SL_OK||guns.skin()!=0||guns.gear()!=0xff)return false;
+    // A knife index valid for Katarina must not admit a nonexistent MF gear.
+    guns.gear()=5;
+    if(guns.apply(69)!=SL_OK||guns.gear()!=0||guns.restore()!=SL_OK||guns.gear()!=0xff)return false;
+    for(const uint8_t original:{uint8_t(1),uint8_t(0xff)}) {
+        GearFixture own{};
+        if(!own.initialize(69,original,"MissFortune")||own.apply(0)!=SL_OK||own.gear()!=0xff
+           ||own.apply(75)!=SL_OK||own.gear()!=0
+           ||own.restore()!=SL_OK||own.skin()!=69||own.gear()!=original)return false;
+    }
     // No write through borrowed models, invalid identity, or a different thread.
     const char* borrowed="OtherHero";std::memcpy(f.object+0x98,&borrowed,sizeof(borrowed));
     if(f.gears.begin(f.config,f.stack(),29)!=SL_INCONSISTENT_STATE||f.gear()!=0xff)return false;
@@ -265,6 +288,7 @@ int __cdecl refresh(void*,void* stack,int force){++shared->refresh_calls;return 
 LRESULT CALLBACK window_proc(HWND window,UINT message,WPARAM wp,LPARAM lp) {
     if(message==WM_TIMER&&fixture_chain){fixture_chain->Present(0,0);return 0;}
     if(message==SL_O_FIXTURE_REFRESH_RESULT){refresh_succeeds=wp!=0;return 0;}
+    if(message==SL_O_FIXTURE_VTABLE)return fixture_chain?reinterpret_cast<LRESULT>(*reinterpret_cast<void***>(fixture_chain)):0;
     if(message==SL_O_FIXTURE_QUERY) {
         shared->fixture_module_present=GetModuleHandleW(L"skinlab-observe.dll")?1:0;
         ++shared->fixture_queries;MemoryBarrier();SetEvent(ready);return 0;
@@ -289,10 +313,10 @@ int wmain(int argc,wchar_t** argv) {
     if(!check_skin_gear())return 12;
     if(!check_summon_skin())return 13;
     if(!check_model_probe())return 14;
-    if(!check_minion_probe())return 15;
+    if(!check_minion_probe()||!check_attachment_probe())return 15;
     if(!check_owner_probe())return 16;
     if(!check_owner_link())return 17;
-    if(!check_minion_binding())return 18;
+    if(!check_minion_binding()||!check_attachment_binding())return 18;
     if(!check_skin_resource_probe())return 19;
     HANDLE mapping=OpenFileMappingW(FILE_MAP_READ|FILE_MAP_WRITE,FALSE,argv[1]);if(!mapping)return 3;
     shared=static_cast<SlObserveShared*>(MapViewOfFile(mapping,FILE_MAP_READ|FILE_MAP_WRITE,0,0,sizeof(SlObserveShared)));

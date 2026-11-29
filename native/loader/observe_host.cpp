@@ -28,7 +28,7 @@ constexpr wchar_t game_image_name[]=L"League of Legends.exe";
 struct Check {std::string name;bool passed;};std::vector<Check> checks;
 SlObserveShared observation{};bool have_observation=false,game_mode=false,hook_removed=false;
 
-bool session_requested=false,code_probe_requested=false,owner_code_probe_requested=false,owner_links_probe_requested=false,resource_probe_requested=false;
+bool session_requested=false,code_probe_requested=false,owner_code_probe_requested=false,owner_links_probe_requested=false,resource_probe_requested=false,image_probe_requested=false;
 uint32_t fixture_codec=0;
 std::string target_sha;uint32_t selected_pid=0;
 DWORD observer_integrity=0,target_integrity=0;
@@ -157,7 +157,24 @@ void write_minion_probe(const SlMinionProbe& probe) {
             <<",\"source_status\":"<<object.source_status<<",\"source_strong\":"<<object.source_strong
             <<",\"source_cell\":"<<object.source_cell<<",\"source_control\":"<<object.source_control<<",\"source_object\":"<<object.source_object
             <<",\"model\":"<<std::quoted(model)<<",\"prefix_hex\":"
-            <<std::quoted(sl_observe_hex(object.prefix,std::min<size_t>(object.prefix_size,sizeof(object.prefix))))<<'}';
+            <<std::quoted(sl_observe_hex(object.prefix,std::min<size_t>(object.prefix_size,sizeof(object.prefix))))<<",\"source_candidates\":[";
+        for(uint32_t j=0;j<std::min<uint32_t>(object.source_candidate_count,16);++j) {
+            if(j)std::cout<<',';
+            const auto& candidate=object.source_candidates[j];
+            std::cout<<"{\"member\":"<<candidate.member<<",\"entry_rva\":"<<candidate.entry_rva
+                <<",\"read_status\":"<<candidate.read_status<<",\"strong\":"<<candidate.strong
+                <<",\"cell\":"<<candidate.cell<<",\"control\":"<<candidate.control<<",\"source\":"<<candidate.source
+                <<",\"entry_hex\":"<<std::quoted(sl_observe_hex(candidate.entry,sizeof(candidate.entry)))<<'}';
+        }
+        const auto& link=object.attachment;
+        std::cout<<"],\"attachment\":{\"read_status\":"<<link.read_status
+            <<",\"actor_getter_rva\":"<<link.actor_getter_rva<<",\"parent_getter_rva\":"<<link.parent_getter_rva
+            <<",\"lookup_rva\":"<<link.lookup_rva<<",\"manager_slot_rva\":"<<link.manager_slot_rva
+            <<",\"actor_id\":"<<link.actor_id<<",\"player_id\":"<<link.player_id<<",\"link_id\":"<<link.link_id
+            <<",\"parent_id\":"<<link.parent_id<<",\"child_id\":"<<link.child_id
+            <<",\"parent_is_player\":"<<(link.parent_is_player?"true":"false")
+            <<",\"address\":"<<link.address<<",\"parent\":"<<link.parent<<",\"prefix_hex\":"
+            <<std::quoted(sl_observe_hex(link.prefix,std::min<size_t>(link.prefix_size,sizeof(link.prefix))))<<"}}";
     }
     std::cout<<"],\"owner_candidate\":{\"role\":\"skin_source_candidate\",\"rva\":"<<probe.owner_candidate.rva
         <<",\"bytes_hex\":"<<std::quoted(sl_observe_hex(probe.owner_candidate.bytes,std::min<size_t>(probe.owner_candidate.size,sizeof(probe.owner_candidate.bytes))))
@@ -236,7 +253,7 @@ struct Host {
         selected_pid=pid;creation=sl_creation_time(process);os(creation!=0,"Read target creation identity");
         shared->magic=SL_OBSERVE_MAGIC;shared->version=SL_OBSERVE_VERSION;shared->struct_size=sizeof(*shared);
         shared->host_pid=GetCurrentProcessId();shared->target_pid=pid;shared->nonce=nonce;shared->creation_time=creation;
-        shared->request_session=session_requested?1:(resource_probe_requested?5:(owner_links_probe_requested?4:(owner_code_probe_requested?3:(code_probe_requested?2:0))));
+        shared->request_session=session_requested?1:(image_probe_requested?6:(resource_probe_requested?5:(owner_links_probe_requested?4:(owner_code_probe_requested?3:(code_probe_requested?2:0)))));
         shared->fixture_codec=fixture_codec;
         if(fixture_owner) {
             window=fixture_owner->window;shared->window=reinterpret_cast<uintptr_t>(window);
@@ -448,12 +465,28 @@ void owned_reconnect_test() {
         host.install();InterlockedExchange(&host.shared->phase,SL_O_ARMED);
         host.trigger();host.wait_report();host.unhook();
     };
+    // Declare before owner so the target has exited before deleting copies.
+    struct Copies {
+        std::vector<std::wstring> directories;
+        ~Copies(){for(const auto& dir:directories){DeleteFileW((dir+L"skinlab-observe.dll").c_str());RemoveDirectoryW(dir.c_str());}}
+    } copies;
     Host owner(0,"");start(owner);
+    for(uint32_t i=0;i<2;++i) {
+        const auto dir=owner.directory+L"reconnect-"+std::to_wstring(owner.nonce)+L"-"+std::to_wstring(i)+L"\\";
+        os(CreateDirectoryW(dir.c_str(),nullptr)!=0,"Create distinct reconnect bundle");copies.directories.push_back(dir);
+        os(CopyFileW((owner.directory+L"skinlab-observe.dll").c_str(),(dir+L"skinlab-observe.dll").c_str(),TRUE)!=0,"Copy distinct reconnect component");
+    }
+    auto vtable=[&]()->DWORD_PTR {
+        DWORD_PTR result=0;
+        os(SendMessageTimeoutW(owner.window,SL_O_FIXTURE_VTABLE,0,0,SMTO_ABORTIFHUNG,1000,&result)!=0&&result,"Query owned fixture vtable");
+        return result;
+    };
+    const auto initial_vtable=vtable();
     const auto render=owner.shared->render_tid;
     check("reconnect_fixture_initially_ready",owner.shared->session_state==1&&render!=0);
     owner.command(1,1);
     {
-        Host duplicate(0,"",&owner);bool rejected=false;
+        Host duplicate(0,"",&owner);duplicate.directory=copies.directories[0];bool rejected=false;
         try{start(duplicate);}catch(const std::exception&){rejected=true;}
         check("live_session_rejects_duplicate_without_restoring",rejected&&duplicate.shared->phase==SL_O_FAILED
             &&owner.shared->session_state==2&&owner.shared->session_skin==1);
@@ -463,7 +496,7 @@ void owned_reconnect_test() {
     owner.command(3);
     check("failed_stop_retains_recovery_session",owner.shared->session_state==4&&owner.shared->session_result==SL_RECOVERY_REQUIRED);
     {
-        Host recovery(0,"",&owner);bool rejected=false;
+        Host recovery(0,"",&owner);recovery.directory=copies.directories[1];bool rejected=false;
         try{start(recovery);}catch(const std::exception&){rejected=true;}
         check("recovery_session_cannot_be_replaced",rejected&&recovery.shared->phase==SL_O_FAILED&&owner.shared->session_state==4);
     }
@@ -471,9 +504,12 @@ void owned_reconnect_test() {
     owner.command(3);
     check("stop_acknowledges_original_before_reconnect",owner.shared->session_state==3&&owner.shared->session_skin==0);
     for(uint32_t i=0;i<3;++i) {
-        Host reopened(0,"",&owner);start(reopened);
+        Host reopened(0,"",&owner);
+        if(i<2)reopened.directory=copies.directories[i];
+        start(reopened);
         check("fresh_mapping_reuses_resident_frame_thread",reopened.nonce!=owner.nonce&&reopened.pid==owner.pid
             &&reopened.shared->render_tid==render&&reopened.shared->session_state==1&&reopened.shared->session_skin==0);
+        check("cross_bundle_keeps_single_present_bridge",vtable()==initial_vtable);
         reopened.command(1,1);
         check("reopened_session_applies",reopened.shared->session_state==2&&reopened.shared->session_skin==1);
         reopened.command(3);
@@ -481,6 +517,12 @@ void owned_reconnect_test() {
         // The old IPC channel stays stopped and cannot command its replacement.
         check("old_channel_remains_stopped",owner.shared->session_state==3&&owner.shared->command_sequence==owner.shared->completed_sequence);
     }
+    HANDLE modules=CreateToolhelp32Snapshot(TH32CS_SNAPMODULE|TH32CS_SNAPMODULE32,owner.pid);
+    os(modules!=INVALID_HANDLE_VALUE,"Inspect owned fixture components");
+    MODULEENTRY32W entry{};entry.dwSize=sizeof(entry);uint32_t distinct=0;
+    for(BOOL more=Module32FirstW(modules,&entry);more;more=Module32NextW(modules,&entry))
+        for(const auto& dir:copies.directories)if(!_wcsicmp(entry.szExePath,(dir+L"skinlab-observe.dll").c_str()))++distinct;
+    CloseHandle(modules);check("distinct_bundle_modules_remain_resident",distinct==2);
     std::memcpy(&observation,owner.shared,sizeof(observation));have_observation=true;
 }
 void owned_test() {
@@ -563,7 +605,14 @@ void output(const std::string& error) {
     std::cout<<"{\"schema_version\":1,\"mode\":"<<std::quoted(game_mode?"game_observation":"owned_fixture_test")<<",\"status\":"<<std::quoted(error.empty()?(game_mode?"observed":"passed"):"failed")
         <<",\"target_pid\":"<<selected_pid<<",\"disk_sha256\":"<<std::quoted(target_sha)
         <<",\"rule_source_dll_sha256\":"<<std::quoted(skinlab::profile::recovered_dll_sha256())<<",\"runtime_image_disk_identity_proven\":false,\"session_requested\":"<<(session_requested?"true":"false")<<",\"engine_calls\":"<<(have_observation?observation.refresh_calls:0)<<",\"game_field_writes_possible\":"<<(session_requested?"true":"false")<<",\"hook_removed\":"<<(hook_removed?"true":"false")
-        <<",\"target_module_lifetime\":\"pinned_until_target_exit_once_started; unknown_on_timeout\",\"error\":"<<std::quoted(error)<<",\"checks\":[";
+        <<",\"target_module_lifetime\":\"pinned_until_target_exit_once_started; unknown_on_timeout\",\"error\":"<<std::quoted(error);
+    if(image_probe_requested) {
+        std::cout<<",\"runtime_capture_file\":";
+        if(error.empty()&&have_observation&&observation.phase==SL_O_COMPLETE)
+            std::cout<<std::quoted("runtime-"+std::to_string(observation.target_pid)+"-"+std::to_string(observation.nonce)+".exe");
+        else std::cout<<"null";
+    }
+    std::cout<<",\"checks\":[";
     for(size_t i=0;i<checks.size();++i){if(i)std::cout<<',';std::cout<<"{\"name\":"<<std::quoted(checks[i].name)<<",\"passed\":"<<(checks[i].passed?"true":"false")<<'}';}
     std::cout<<"],\"render_tid\":"<<observation.render_tid<<",\"refresh_calls\":"<<observation.refresh_calls<<",\"observer_integrity_rid\":"<<observer_integrity<<",\"target_integrity_rid\":"<<target_integrity<<",\"observation\":";
     if(!have_observation)std::cout<<"null";
@@ -606,7 +655,7 @@ int wmain(int argc,wchar_t** argv) {
     const bool fixture_session=argc==2&&(std::wstring(argv[1])==L"--fixture-session"||fixture_codec);
     const bool fixture_reconnect=argc==2&&std::wstring(argv[1])==L"--fixture-reconnect-test";
     session_requested=fixture_session||fixture_reconnect;
-    if((argc==5||(argc==6&&(std::wstring(argv[5])==L"--session"||std::wstring(argv[5])==L"--probe-code"||std::wstring(argv[5])==L"--probe-owner-code"||std::wstring(argv[5])==L"--probe-owner-links"||std::wstring(argv[5])==L"--probe-skin-resources")))&&std::wstring(argv[1])==L"--observe-game"&&std::wstring(argv[4])==L"--accept-module-until-exit"&&sha_argument(argv[3])) {
+    if((argc==5||(argc==6&&(std::wstring(argv[5])==L"--session"||std::wstring(argv[5])==L"--probe-code"||std::wstring(argv[5])==L"--probe-owner-code"||std::wstring(argv[5])==L"--probe-owner-links"||std::wstring(argv[5])==L"--probe-skin-resources"||std::wstring(argv[5])==L"--probe-image")))&&std::wstring(argv[1])==L"--observe-game"&&std::wstring(argv[4])==L"--accept-module-until-exit"&&sha_argument(argv[3])) {
         const std::wstring number=argv[2];
         if(!number.empty()&&number.size()<=10&&std::all_of(number.begin(),number.end(),[](wchar_t c){return c>=L'0'&&c<=L'9';})) {
             const auto wide=std::stoull(number);if(wide&&wide<=UINT32_MAX) {
@@ -616,12 +665,13 @@ int wmain(int argc,wchar_t** argv) {
                 owner_links_probe_requested=argc==6&&std::wstring(argv[5])==L"--probe-owner-links";
                 owner_code_probe_requested=owner_links_probe_requested||(argc==6&&std::wstring(argv[5])==L"--probe-owner-code");
                 resource_probe_requested=argc==6&&std::wstring(argv[5])==L"--probe-skin-resources";
+                image_probe_requested=argc==6&&std::wstring(argv[5])==L"--probe-image";
                 expected.assign(argv[3],argv[3]+64);
             }
         }
     }
     if(argc!=1&&!game_mode&&!fixture_session&&!fixture_reconnect) {
-        std::cerr<<"Usage: skinlab-observe-host.exe [--observe-game PID EXPECTED_DISK_SHA256 --accept-module-until-exit [--session|--probe-code|--probe-owner-code|--probe-owner-links|--probe-skin-resources]]\n";return 2;
+        std::cerr<<"Usage: skinlab-observe-host.exe [--observe-game PID EXPECTED_DISK_SHA256 --accept-module-until-exit [--session|--probe-code|--probe-owner-code|--probe-owner-links|--probe-skin-resources|--probe-image]]\n";return 2;
     }
     std::string error;
     try {

@@ -8,11 +8,14 @@
 // construct Views from guessed manager/owner offsets. Views
 // and their callback contexts must stay live and serialized for this call;
 // nothing in them is retained between frames. Only the frame thread may call.
+enum class SummonSource {WeakSkin,Attachment};
+struct SummonRule {const char* champion;const char* model;SummonSource source=SummonSource::WeakSkin;};
 struct SummonSkinSync {
-    struct Rule {const char* champion;const char* model;};
-    // Local 16.23 WAD CharacterRecords carry Minion_Summon, and every catalog
-    // skin/chroma has a same-number SkinCharacterDataProperties record. These
-    // are resource associations, not a claim of runtime support/enumeration.
+    using Source=SummonSource;
+    using Rule=SummonRule;
+    // Local 16.23 resources provide same-number skin/chroma records. Resource
+    // pairs do not establish enumeration or ownership: each source kind must
+    // also pass its code-body and per-frame identity checks.
     inline static constexpr Rule resource_rules[]={
         {"Malzahar","MalzaharVoidling"},{"Naafiri","NaafiriPackmate"},
         {"Ivern","IvernMinion"},{"Yorick","YorickGhoulMelee"},{"Yorick","YorickBigGhoul"},
@@ -22,6 +25,9 @@ struct SummonSkinSync {
         {"Shaco","ShacoBox"},{"Belveth","BelvethVoidling"},{"Belveth","BelvethSpore"},
         {"Maokai","MaokaiSproutling"},{"Aphelios","ApheliosTurret"},{"Kalista","KalistaSpawn"},
         {"Kled","KledMount"},{"Zac","ZacRebirthBloblet"},
+        // R flight uses a counted minion attached to the local Quinn. Its
+        // parent/child IDs and backlink are verified separately from skins.
+        {"Quinn","QuinnValor",Source::Attachment},
     };
     struct View {
         uint64_t owner=0; // resolved identity, never team or model-name matching
