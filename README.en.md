@@ -30,12 +30,16 @@
 - Skins shown as art cards with search and rarity filters; click to apply locally, one click to restore.
 - Chromas: cards show color dots and a count. Selecting the skin unfolds a swatch row under the champion card; hover to preview the model (when the website has one), click to apply. Chromas have their own skin numbers and use the same update path.
 - Ultimate forms: adapted ultimate skins get a form switcher under the champion card once applied.
+- Weapons and Valor: Battle Queen Katarina and MVP T1 Miss Fortune display their weapons correctly. Quinn's Valor follows the selected skin during R flight, including after landing and casting R again.
+- Transformations and summons: adapted forms for Nidalee, Elise, Gnar, Shyvana and Kled follow skin changes. Supported summons, including Malzahar's voidlings, share the update and restoration flow.
 - Resolves the running game's code features and champion data when connecting. Compatible small updates can connect without waiting for a version allowlist update.
 - Remembers the last successfully selected skin or chroma for each champion and applies it in the next match. Closing the app restores this match's original skin while keeping the choice; explicitly restoring clears that champion's saved choice.
 - Restores the original skin and stops the session when the window closes. After a clean stop, reopening reconnects to the same match. <kbd>Insert</kbd> shows/hides the window.
 - Runs as a single instance. Launching it again shows the existing window and a notice instead of starting another session.
 
 Elementalist Lux offers ten elemental forms, switched manually under the champion card after applying the skin. Catalog skins and chromas are directly selectable; cards show rarity, chroma counts and available forms.
+
+Special behavior is adapted and verified per mechanism; a selectable catalog entry does not imply full support for every effect. MVP T1 Miss Fortune's automatic post-R weapon cycling and three W effect variants remain pending. See the [adaptation guide](docs/ADAPTATION.md) and [TODO](docs/TODO.md) for current coverage and limitations.
 
 ## Download
 
@@ -56,6 +60,8 @@ cargo run -p skinlab
 ```
 
 PowerShell users can also run `scripts/build-session.ps1`, which delegates to the same native build. Use `-Bundle session-dev1` while an existing match holds an older DLL; development runs and `cargo xtask verify` use the bundle selected by `out/current.json`. Installer builds use `out/session/`.
+
+To update a debug build in the same match, close SkinLab normally and confirm restoration, build a new bundle, run `cargo xtask verify`, then restart the development app. Compatible frame-bridge interfaces transfer session callbacks on the original frame thread while keeping old DLLs resident. An incompatible interface or incomplete restoration requires a new match; see the adaptation guide.
 
 Windows development builds inherit the terminal's permissions; use an administrator terminal when connecting to the game. Release builds still request administrator rights at launch.
 
