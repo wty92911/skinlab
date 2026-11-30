@@ -13,7 +13,9 @@ struct MinionBindingFixture {
     uint64_t identity=9;
     void (*after_refresh)(MinionBindingFixture&,size_t)=nullptr;
     static uint64_t SL_CALL generation(void* context) {return static_cast<MinionBindingFixture*>(context)->identity;}
-    static int SL_CALL allowed(void*,int32_t skin) {return sl_catalog_skin("Malzahar",skin);}
+    static int SL_CALL allowed(void* context,int32_t skin) {
+        return sl_catalog_skin(static_cast<MinionBindingFixture*>(context)->binding.champion,skin);
+    }
     static int SL_CALL refresh(void* context,void* stack,int force) {
         auto& fixture=*static_cast<MinionBindingFixture*>(context);
         if(force!=1)return 0;
@@ -38,14 +40,14 @@ struct MinionBindingFixture {
         std::memcpy(object.data+0x568,holder,sizeof(holder));
         const int32_t strong=1;std::memcpy(object.control+8,&strong,4);
     }
-    bool initialize(uint32_t original=0) {
+    bool initialize(uint32_t original=0,const char* champion="Malzahar",const char* model="MalzaharVoidling") {
         owner.struct_size=sizeof(owner);owner.abi_version=SL_ABI_VERSION;owner.binding_kind=SL_BINDING_LOCAL_FIXTURE;
         owner.layout={0x88,0x100,0x38,28,0x5050669b,0,2,0x57e1606e,0x0d37fa35};
         owner.object_data=hero.data;owner.object_size=sizeof(hero.data);owner.expected_generation=identity;
         owner.context=this;owner.generation=generation;owner.skin_allowed=allowed;owner.refresh=refresh;
         set_skin(hero,original);
         for(size_t i=0;i<4;++i) {
-            auto& pet=pets[i];const char* model="MalzaharVoidling";const auto length=uint32_t(std::strlen(model));
+            auto& pet=pets[i];const auto length=uint32_t(std::strlen(model));
             std::memcpy(pet.data+0x118,&model,8);std::memcpy(pet.data+0x120,&length,4);
             set_skin(pet,original);link(pet,reinterpret_cast<uintptr_t>(hero.data));units[i]=reinterpret_cast<uintptr_t>(pet.data);
         }
@@ -54,13 +56,35 @@ struct MinionBindingFixture {
         manager.data=reinterpret_cast<uintptr_t>(units);manager.count=2;manager.capacity=4;
         slot=reinterpret_cast<uintptr_t>(&manager);
         binding.slot=reinterpret_cast<uintptr_t>(&slot);binding.source.member=0x568;
-        binding.prepared=true;std::strcpy(binding.champion,"Malzahar");binding.expected_thread=GetCurrentThreadId();
+        binding.prepared=true;std::strcpy(binding.champion,champion);binding.expected_thread=GetCurrentThreadId();
         binding.refresh_context=this;binding.refresh_function=refresh;
         return binding.initialize(owner)==SL_OK&&binding.ready;
     }
     SlStatus frame(bool restoring=false) {return binding.synchronize(owner,restoring,true);}
 };
 bool check_minion_binding() {
+    // Traps reuse the counted/weak-source transaction, including later spawns,
+    // invisible persistence (unchanged frames), disappearance and restoration.
+    MinionBindingFixture trap{};if(!trap.initialize(0,"Teemo","TeemoMushroom"))return false;
+    trap.set_skin(trap.hero,14);
+    if(trap.frame()!=SL_OK||!trap.is_skin(trap.pets[0],14)||!trap.is_skin(trap.pets[1],0)
+       ||trap.pets[0].refreshes!=1)return false;
+    if(trap.frame()!=SL_OK||trap.pets[0].refreshes!=1)return false;
+    trap.manager.count=3;
+    if(trap.frame()!=SL_OK||!trap.is_skin(trap.pets[2],14))return false;
+    trap.units[0]=trap.units[2];trap.manager.count=1;
+    trap.set_skin(trap.hero,0);
+    if(trap.frame(true)!=SL_OK||!trap.is_skin(trap.pets[2],0)||trap.pets[1].refreshes)return false;
+    // Detached balls can be removed on return, then replaced by a fresh ball.
+    MinionBindingFixture ball{};if(!ball.initialize(0,"Orianna","OriannaBall"))return false;
+    ball.set_skin(ball.hero,3);
+    if(ball.frame()!=SL_OK||!ball.is_skin(ball.pets[0],3)||!ball.is_skin(ball.pets[1],0))return false;
+    ball.manager.count=0;
+    if(ball.frame()!=SL_OK)return false;
+    ball.units[0]=ball.units[2];ball.manager.count=1;
+    if(ball.frame()!=SL_OK||!ball.is_skin(ball.pets[2],3))return false;
+    ball.set_skin(ball.hero,0);
+    if(ball.frame(true)!=SL_OK||!ball.is_skin(ball.pets[2],0))return false;
     MinionBindingFixture newer{};if(!newer.initialize(999))return false;
     newer.set_skin(newer.hero,18);
     if(newer.frame()!=SL_OK||!newer.is_skin(newer.pets[0],18))return false;

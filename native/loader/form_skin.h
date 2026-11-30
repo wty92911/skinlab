@@ -14,6 +14,7 @@ struct FormSkinSync {
         {"Gnar","GnarBig"},
         {"Shyvana","ShyvanaDragon"},
         {"Kled","KledRider"},
+        {"Orianna","OriannaNoBall"},
     };
     const char* champion=nullptr;
 

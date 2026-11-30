@@ -5,13 +5,6 @@ bool minion_probe_model(const char* champion,const char* model) {
     if(!champion||!model)return false;
     for(const auto& rule:SummonSkinSync::resource_rules)
         if(!std::strcmp(champion,rule.champion)&&!std::strcmp(model,rule.model))return true;
-    // Resource-backed investigation candidates only. A trap or an alternate
-    // character is not admitted to the summon writer by appearing in a probe.
-    static constexpr SummonSkinSync::Rule candidates[]={
-        {"Teemo","TeemoMushroom"},
-    };
-    for(const auto& rule:candidates)
-        if(!std::strcmp(champion,rule.champion)&&!std::strcmp(model,rule.model))return true;
     return false;
 }
 void collect_minion_probe(const SlConfig& config,uintptr_t slot,uint32_t slot_rva,

@@ -19,12 +19,12 @@ bool check_minion_probe() {
     collect_minion_probe(config,reinterpret_cast<uintptr_t>(&slot),1,0,0,0,0,"Quinn",out);
     if(out.read_status!=1||out.object_count)return false;
     // A resource match alone never binds an owner adapter or a model form.
-    struct Candidate {const char* champion;const char* model;bool admitted;};
-    const Candidate candidates[]={{"Teemo","TeemoMushroom",false},{"Quinn","QuinnValor",true}};
+    struct Candidate {const char* champion;const char* model;bool forms;};
+    const Candidate candidates[]={{"Teemo","TeemoMushroom",false},{"Orianna","OriannaBall",true},{"Quinn","QuinnValor",false}};
     for(const auto& candidate:candidates) {
         SummonSkinSync writer{};std::strcpy(writer.champion,candidate.champion);
         FormSkinSync forms{};forms.champion=candidate.champion;
-        if(writer.accepts(candidate.model)!=candidate.admitted||forms.enabled()
+        if(!writer.accepts(candidate.model)||forms.enabled()!=candidate.forms
            ||!minion_probe_model(candidate.champion,candidate.model)
            ||minion_probe_model("Malzahar",candidate.model))return false;
         name=candidate.model;const auto size=uint32_t(std::strlen(name));

@@ -31,7 +31,7 @@
 - Chromas: cards show color dots and a count. Selecting the skin unfolds a swatch row under the champion card; hover to preview the model (when the website has one), click to apply. Chromas have their own skin numbers and use the same update path.
 - Ultimate forms: adapted ultimate skins get a form switcher under the champion card once applied.
 - Weapons and Valor: Battle Queen Katarina and MVP T1 Miss Fortune display their weapons correctly. Quinn's Valor follows the selected skin during R flight, including after landing and casting R again.
-- Transformations and summons: adapted forms for Nidalee, Elise, Gnar, Shyvana and Kled follow skin changes. Supported summons, including Malzahar's voidlings, share the update and restoration flow.
+- Transformations and summons: adapted forms for Nidalee, Elise, Gnar, Shyvana and Kled follow skin changes. Teemo's mushrooms, Orianna's ball and supported summons such as Malzahar's voidlings share the update and restoration flow. Orianna's model layer while the ball is detached also follows the selected skin.
 - Resolves the running game's code features and champion data when connecting. Compatible small updates can connect without waiting for a version allowlist update.
 - Remembers the last successfully selected skin or chroma for each champion and applies it in the next match. Closing the app restores this match's original skin while keeping the choice; explicitly restoring clears that champion's saved choice.
 - Restores the original skin and stops the session when the window closes. After a clean stop, reopening reconnects to the same match. <kbd>Insert</kbd> shows/hides the window.

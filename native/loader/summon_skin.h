@@ -25,6 +25,12 @@ struct SummonSkinSync {
         {"Shaco","ShacoBox"},{"Belveth","BelvethVoidling"},{"Belveth","BelvethSpore"},
         {"Maokai","MaokaiSproutling"},{"Aphelios","ApheliosTurret"},{"Kalista","KalistaSpawn"},
         {"Kled","KledMount"},{"Zac","ZacRebirthBloblet"},
+        // Special_Trap: practice captures confirm counted membership, the
+        // verified weak skin source, matching fields and an empty stack.
+        {"Teemo","TeemoMushroom"},
+        // Q's detached ball has the same verified weak source. The owner's
+        // game-created NoBall layer is handled by FormSkinSync separately.
+        {"Orianna","OriannaBall"},
         // R flight uses a counted minion attached to the local Quinn. Its
         // parent/child IDs and backlink are verified separately from skins.
         {"Quinn","QuinnValor",Source::Attachment},
