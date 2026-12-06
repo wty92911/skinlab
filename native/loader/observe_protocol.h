@@ -5,7 +5,7 @@
 #include <string>
 
 constexpr uint64_t SL_OBSERVE_MAGIC=0x534c4f4253303031ULL;
-constexpr uint32_t SL_OBSERVE_VERSION=19,SL_OBSERVE_RULES=18,SL_STACK_CONTEXTS=6,SL_CODE_PROBES=13;
+constexpr uint32_t SL_OBSERVE_VERSION=21,SL_OBSERVE_RULES=18,SL_STACK_CONTEXTS=6,SL_CODE_PROBES=13;
 constexpr uint32_t SL_STACK_PROBE_VERSION=2,SL_MODEL_PROBES=8;
 constexpr wchar_t SL_OBSERVE_MESSAGE[]=L"SkinLab.NativeSession.74576016-9FBC-486A-98EB-C98B41960012";
 enum : LONG {SL_O_ARMED=1,SL_O_RUNNING,SL_O_COMPLETE,SL_O_FAILED};
@@ -110,7 +110,7 @@ struct SlObserveShared {
     char error[192];
     SlObserveResult results[SL_OBSERVE_RULES];
     SlStackProbe stack_probe;
-    uint32_t companions_available;
+    uint32_t companions_available,zoom_available,zoom_enabled;
 };
 static_assert(sizeof(SlObserveShared)<256*1024,"Observation mapping unexpectedly large");
 inline std::wstring sl_observe_name(uint32_t host_pid,uint64_t nonce) {

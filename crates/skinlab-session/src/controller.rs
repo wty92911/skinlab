@@ -79,6 +79,10 @@ pub struct Snapshot {
     pub current_skin: Option<u32>,
     pub original_skin: Option<u32>,
     pub desired_skin: Option<u32>,
+    pub zoom_available: bool,
+    pub zoom_enabled: bool,
+    pub zoom_pending: bool,
+    pub zoom_error: bool,
     /// Form of the applied skin (`FormsView::items[].id`); `None` when it has none.
     pub current_form: Option<&'static str>,
     pub desired_form: Option<&'static str>,
@@ -113,6 +117,7 @@ impl Default for Timing {
 pub enum Request {
     Select(u32),
     SelectForm(String),
+    SetZoom(bool),
     Restore,
     /// Rescan now instead of waiting for the next tick.
     Refresh,
@@ -163,6 +168,10 @@ impl ControllerHandle {
         let _ = self.sender.send(Request::SelectForm(form));
     }
 
+    pub fn set_zoom(&self, enabled: bool) -> Result<(), String> {
+        self.sender.send(Request::SetZoom(enabled)).map_err(|_| "控制器已退出".to_owned())
+    }
+
     pub fn restore(&self) {
         let _ = self.sender.send(Request::Restore);
     }
@@ -193,6 +202,10 @@ impl Controller {
             current_skin: None,
             original_skin: None,
             desired_skin: None,
+            zoom_available: false,
+            zoom_enabled: false,
+            zoom_pending: false,
+            zoom_error: false,
             current_form: None,
             desired_form: None,
             game_version: None,
@@ -267,6 +280,7 @@ impl Controller {
                 match request {
                     Request::Select(skin) => self.select(skin),
                     Request::SelectForm(form) => self.select_form(&form),
+                    Request::SetZoom(enabled) => self.set_zoom(enabled),
                     Request::Restore => self.restore_requested = true,
                     Request::Refresh => tick = true,
                     Request::SetPaused(paused) => {
@@ -327,6 +341,10 @@ impl Controller {
         self.snapshot.current_skin = None;
         self.snapshot.original_skin = None;
         self.snapshot.desired_skin = None;
+        self.snapshot.zoom_available = false;
+        self.snapshot.zoom_enabled = false;
+        self.snapshot.zoom_pending = false;
+        self.snapshot.zoom_error = false;
         self.snapshot.current_form = None;
         self.snapshot.desired_form = None;
         self.available_forms.clear();
@@ -395,7 +413,7 @@ impl Controller {
                     self.show_hero(&reply.model, "");
                     self.snapshot.current_skin = Some(reply.current_skin);
                     self.snapshot.original_skin = Some(reply.current_skin);
-                    self.show_forms(&reply);
+                    self.show_capabilities(&reply);
                     self.recall_skin();
                 }
                 let message = if self.snapshot.hero.as_ref().is_some_and(|h| !h.in_catalog) {
@@ -444,7 +462,42 @@ impl Controller {
         self.publish();
     }
 
-    fn show_forms(&mut self, reply: &HostReply) {
+    // Zoom is session-local, independent of the pending skin and form selections.
+    fn set_zoom(&mut self, enabled: bool) {
+        if self.session.is_none() || !self.snapshot.zoom_available || self.snapshot.zoom_enabled == enabled {
+            self.publish();
+            return;
+        }
+        self.snapshot.zoom_pending = true;
+        self.snapshot.zoom_error = false;
+        self.publish();
+        let result = self.session.as_mut().expect("connected").command(Command::Zoom(enabled));
+        self.snapshot.zoom_pending = false;
+        match result {
+            Ok(reply) => {
+                self.show_capabilities(&reply);
+                self.snapshot.zoom_error = reply.zoom_enabled != enabled;
+            }
+            Err(error) => {
+                if error.last.as_ref().is_some_and(|r| r.state.is_final())
+                    || matches!(error.failure.kind, HostFailureKind::TargetExited | HostFailureKind::TargetChanged)
+                {
+                    self.end_session(&error.failure.message, self.target);
+                    return;
+                }
+                if let Some(last) = &error.last {
+                    self.show_capabilities(last);
+                }
+                self.snapshot.zoom_error = true;
+                tracing::warn!(%error, "camera zoom command failed");
+            }
+        }
+        self.publish();
+    }
+
+    fn show_capabilities(&mut self, reply: &HostReply) {
+        self.snapshot.zoom_available = reply.zoom_available;
+        self.snapshot.zoom_enabled = reply.zoom_enabled;
         if self.available_forms != reply.available_forms {
             self.available_forms = reply.available_forms.clone();
             self.rebuild_skins();
@@ -530,7 +583,7 @@ impl Controller {
                     _ => true,
                 };
                 self.snapshot.current_skin = Some(reply.current_skin);
-                self.show_forms(&reply);
+                self.show_capabilities(&reply);
                 self.snapshot.desired_form = None;
                 if self.snapshot.desired_skin == Some(reply.current_skin) || command == Command::Restore {
                     self.snapshot.desired_skin = None;
@@ -549,7 +602,7 @@ impl Controller {
                 self.snapshot.desired_form = None;
                 if let Some(last) = &error.last {
                     self.snapshot.current_skin = Some(last.current_skin);
-                    self.show_forms(last);
+                    self.show_capabilities(last);
                 }
                 let ended = error.last.as_ref().is_some_and(|r| r.state.is_final())
                     || matches!(error.failure.kind, HostFailureKind::TargetExited | HostFailureKind::TargetChanged);
@@ -572,6 +625,10 @@ impl Controller {
         self.snapshot.current_skin = None;
         self.snapshot.original_skin = None;
         self.snapshot.desired_skin = None;
+        self.snapshot.zoom_available = false;
+        self.snapshot.zoom_enabled = false;
+        self.snapshot.zoom_pending = false;
+        self.snapshot.zoom_error = false;
         self.snapshot.current_form = None;
         self.snapshot.desired_form = None;
         if !self.available_forms.is_empty() {
@@ -639,6 +696,29 @@ mod tests {
 
     fn controller(game: &Arc<Mutex<MockGame>>) -> Controller {
         Controller::new(Box::new(MockBackend::new(game.clone())), Catalog::embedded(), timing())
+    }
+
+    #[test]
+    fn zoom_follows_session_and_leaves_skin_selection_alone() {
+        let game = MockGame::shared(Some("Ahri"));
+        let mut c = controller(&game);
+        c.set_zoom(true);
+        assert!(!c.snapshot().zoom_enabled);
+        c.tick();
+        assert!(c.snapshot().zoom_available && !c.snapshot().zoom_enabled);
+        c.select(1);
+        c.set_zoom(true);
+        assert!(c.snapshot().zoom_enabled && !c.snapshot().zoom_pending);
+        c.drive();
+        assert_eq!(c.snapshot().current_skin, Some(1));
+        assert!(c.snapshot().zoom_enabled);
+        c.set_zoom(false);
+        assert!(!game.lock().unwrap().zoom_enabled);
+        assert_eq!(c.snapshot().current_skin, Some(1));
+        c.set_zoom(true);
+        c.shutdown();
+        assert!(!game.lock().unwrap().zoom_enabled);
+        assert!(!c.snapshot().zoom_enabled && !c.snapshot().zoom_available);
     }
 
     #[test]

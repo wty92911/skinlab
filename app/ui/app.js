@@ -377,7 +377,17 @@ function renderFooter() {
   if (info?.mode === "fixture") parts.push("自建测试窗口");
   if (s?.catalog_version) parts.push(`目录 ${s.catalog_version}`);
   if (s?.game_version) parts.push(`游戏 ${s.game_version}`);
-  $("foot-meta").textContent = parts.join(" · ");
+  const zoom = $("set-zoom");
+  const connected = CONNECTED.has(s.phase);
+  zoom.checked = !!s.zoom_enabled;
+  zoom.disabled = s.phase !== "ready" || !s.zoom_available || !!s.zoom_pending;
+  const hint = !connected ? "接入游戏后可用" : !s.zoom_available ? "本局视距不可用"
+    : s.zoom_pending ? "正在调整视距…" : s.zoom_error ? "视距切换失败，请重试" : "";
+  $("zoom-option").title = hint || "勾选后可用滚轮拉远镜头，取消勾选恢复原限制";
+  const meta = $("foot-meta");
+  meta.classList.toggle("error", !!s.zoom_error);
+  meta.title = parts.join(" · ");
+  meta.textContent = connected && hint ? hint : meta.title;
   if (info && !info.hotkey) $("hotkey-hint").textContent = "Insert 被占用 · 可最小化收起";
 }
 
@@ -449,6 +459,20 @@ async function saveSettings(patch) {
 $("open-settings").onclick = () => openSettings(true);
 $("close-settings").onclick = () => openSettings(false);
 $("sheet-backdrop").onclick = () => openSettings(false);
+$("set-zoom").onchange = async (event) => {
+  const zoom = event.target;
+  const enabled = zoom.checked;
+  zoom.checked = !!state.snapshot.zoom_enabled;
+  zoom.disabled = true;
+  try {
+    await api.invoke("set_zoom", { enabled });
+  } catch (error) {
+    console.error(error);
+    renderFooter();
+    $("foot-meta").textContent = "视距命令发送失败";
+    $("foot-meta").classList.add("error");
+  }
+};
 $("set-art").onchange = (e) => saveSettings({ show_art: e.target.checked });
 $("set-top").onchange = (e) => saveSettings({ always_on_top: e.target.checked });
 $("open-logs").onclick = () => api.invoke("open_logs").catch(console.error);

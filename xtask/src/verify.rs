@@ -83,6 +83,8 @@ pub fn run(root: &Path) -> Result<()> {
             && probe.layers_tail_hex.len() == 256 * 2
             && probe.layers_tail_hex.ends_with("7d")
             && inspected.current_skin == before.current_skin
+            && !before.zoom_available
+            && !before.zoom_enabled
             && before.available_forms.is_empty()
             && before.current_form.is_none()
             && probe.refresh_calls == 0,

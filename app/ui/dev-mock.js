@@ -83,10 +83,10 @@ export async function createMock() {
   const params = new URLSearchParams(location.search);
   const listeners = [];
   const version = "16.21.832.5350";
-  let settings = { show_art: true, always_on_top: false, notice_accepted: params.has("notice") ? 0 : 1 };
+  let settings = { show_art: true, always_on_top: false, notice_accepted: params.has("notice") ? 0 : 2 };
   let snap = {
     phase: "no_game", message: "请先打开游戏", hero: null, skins: [], current_skin: null, original_skin: null,
-    desired_skin: null, game_version: null, catalog_version: catalog.version,
+    desired_skin: null, game_version: null, catalog_version: catalog.version, zoom_available: true, zoom_enabled: false,
   };
   const emit = (patch) => {
     snap = { ...snap, ...patch };
@@ -100,7 +100,7 @@ export async function createMock() {
     const { hero, skins } = view(champion);
     const pace = fast ? 0.4 : 1;
     if (snap.hero) {
-      emit({ phase: "no_game", message: "对局已结束 · 等待下一局", hero: null, skins: [], current_skin: null, original_skin: null, desired_skin: null, game_version: null });
+      emit({ phase: "no_game", zoom_enabled: false, message: "对局已结束 · 等待下一局", hero: null, skins: [], current_skin: null, original_skin: null, desired_skin: null, game_version: null });
       await wait(700 * pace);
     }
     if (!live()) return;
@@ -135,12 +135,13 @@ export async function createMock() {
     set_settings: ({ settings: next }) => { settings = next; },
     app_info: () => ({
       version: "0.4.0", commit: "dev", repository: "https://github.com/wty92911/skinlab",
-      license: "PolyForm Noncommercial 1.0.0", notice_version: 1, mode: "demo", hotkey: true, catalog_version: catalog.version,
+      license: "PolyForm Noncommercial 1.0.0", notice_version: 2, mode: "demo", hotkey: true, catalog_version: catalog.version,
       champions: catalog.champions.length, skins: catalog.champions.reduce((n, c) => n + c.skins.length, 0),
       chromas: catalog.champions.reduce((n, c) => n + c.skins.reduce((m, s) => m + (s.chromas?.length ?? 0), 0), 0),
       supported_builds: [version],
     }),
     select_skin: ({ skin }) => { apply(skin, "已生效"); },
+    set_zoom: ({ enabled }) => emit({ zoom_enabled: enabled }),
     select_form: async ({ form }) => {
       if (!formsOf(snap.hero?.model, snap.current_skin)?.items.some((entry) => entry.id === form)) return;
       emit({ phase: "applying", message: "正在切换…", desired_form: form });
@@ -150,7 +151,7 @@ export async function createMock() {
     restore_skin: () => { apply(snap.original_skin, "已恢复原皮"); },
     refresh: () => {},
     open_logs: () => {},
-    accept_notice: () => { settings = { ...settings, notice_accepted: 1 }; },
+    accept_notice: () => { settings = { ...settings, notice_accepted: 2 }; },
     quit_app: () => {},
     open_repository: () => window.open("https://github.com/wty92911/skinlab", "_blank"),
   };
