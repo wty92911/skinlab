@@ -1,5 +1,16 @@
 # 游戏更新后的适配
 
+## 实验性视距
+
+参考 [LolInfiniteVision 的 visionSwitch](https://github.com/chengchulian/LolInfiniteVision/blob/53deb31/src/Constant.cpp)，只接入镜头缩放限制。防回弹是独立功能，未启用。视距沿用现有会话，不需要往游戏目录写入文件。接入时从完整可执行快照独立扫描，唯一命中并回读一致才上报 `zoom_available`。底栏复选框发送明确的 `zoom 1` 或 `zoom 0` 命令，由帧线程处理，确认后按 `zoom_enabled` 回显。每次切换重新核对完整指令上下文，停止会话或控制器断开时尝试恢复。恢复失败时保留恢复状态，禁止交接。
+
+可在仓库根目录用 MinGW-w64 运行独立测试，测试仅使用自建内存页。
+
+```powershell
+g++ -std=c++17 -O2 -Wall -Wextra -Werror -static -Inative/include -Inative/loader native/lab/camera_zoom_test.cpp native/src/profile_scan.cpp -o camera-zoom-test.exe -luser32
+.\camera-zoom-test.exe
+```
+
 目录名称／编号更新和原生引擎适配分别维护。目录由 `cargo xtask update-catalog` 在发版时更新；不要把目录版本当成 EXE 兼容性证明。
 
 ## 相关代码

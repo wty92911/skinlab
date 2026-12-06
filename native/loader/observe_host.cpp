@@ -385,6 +385,8 @@ struct Host {
             <<",\"model\":"<<std::quoted(std::string(shared->model_name,std::find(shared->model_name,shared->model_name+96,0)))
             <<",\"current_skin\":"<<shared->session_skin<<",\"pending\":"<<(shared->command_sequence!=shared->completed_sequence?"true":"false")
             <<",\"current_encoded_skin\":"<<shared->session_encoded_skin
+            <<",\"zoom_enabled\":"<<(shared->zoom_enabled?"true":"false")
+            <<",\"zoom_available\":"<<(shared->zoom_available?"true":"false")
             <<",\"companions_available\":"<<(shared->companions_available?"true":"false")
             <<",\"module_resident\":true,\"frame_hook_retained\":true,\"render_tid\":"<<shared->render_tid
             <<",\"target_pid\":"<<pid<<",\"allowed_skins\":[";
@@ -445,6 +447,11 @@ void session_loop(DWORD pid,const std::string& expected) {
             } else if(command=="restore")host.command(2);
             else if(command=="stop")host.command(3);
             else if(command=="inspect")host.command(4);
+            else if(command=="zoom") {
+                input>>number;
+                if((number!="0"&&number!="1")||(input>>extra))throw std::runtime_error("Use zoom 0 or zoom 1");
+                host.command(6,number=="1"?1:0);
+            }
             else if(command=="form") {
                 input>>number;
                 if(input>>extra)throw std::runtime_error("Unexpected form argument");

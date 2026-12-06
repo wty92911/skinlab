@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
     Apply(u32),
+    Zoom(bool),
     Restore,
     Stop,
     Status,
@@ -22,6 +23,7 @@ impl Command {
     pub fn line(self) -> String {
         match self {
             Command::Apply(skin) => format!("apply {skin}\n"),
+            Command::Zoom(enabled) => format!("zoom {}\n", u8::from(enabled)),
             Command::Restore => "restore\n".into(),
             Command::Stop => "stop\n".into(),
             Command::Status => "status\n".into(),
@@ -249,6 +251,10 @@ pub struct HostReply {
     #[serde(default)]
     pub available_forms: Vec<String>,
     #[serde(default)]
+    pub zoom_available: bool,
+    #[serde(default)]
+    pub zoom_enabled: bool,
+    #[serde(default)]
     pub pending: bool,
     #[serde(default)]
     pub render_tid: u32,
@@ -291,6 +297,7 @@ mod tests {
         assert_eq!(reply.state, SessionState::Active);
         assert_eq!(reply.current_skin, 7);
         assert_eq!(reply.current_form.as_deref(), Some("LuxAir"));
+        assert!(!reply.zoom_available && !reply.zoom_enabled);
         assert_eq!(reply.available_forms, ["Lux", "LuxAir"]);
         assert!(reply.succeeded());
     }
@@ -336,6 +343,8 @@ mod tests {
     #[test]
     fn command_lines() {
         assert_eq!(Command::Apply(12).line(), "apply 12\n");
+        assert_eq!(Command::Zoom(true).line(), "zoom 1\n");
+        assert_eq!(Command::Zoom(false).line(), "zoom 0\n");
         assert_eq!(Command::Stop.line(), "stop\n");
         assert_eq!(Command::Inspect.line(), "inspect\n");
         assert_eq!(Command::Form("LuxAir").line(), "form LuxAir\n");

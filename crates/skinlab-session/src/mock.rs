@@ -23,6 +23,7 @@ pub struct MockGame {
     pub applied: Vec<u32>,
     /// Whether the session announces the forms in `skinlab_core::forms`.
     pub forms: bool,
+    pub zoom_enabled: bool,
     pub current_form: Option<&'static str>,
     pub applied_forms: Vec<&'static str>,
     pub connects: u32,
@@ -74,6 +75,8 @@ fn reply(game: &MockGame, state: SessionState) -> HostReply {
         model: game.model.clone().unwrap_or_default(),
         current_skin: game.current,
         current_encoded_skin: game.current,
+        zoom_available: true,
+        zoom_enabled: game.zoom_enabled,
         current_form: game.current_form.map(str::to_string),
         // Like the host: announced for the champion regardless of the applied skin.
         available_forms: skinlab_core::forms::FORM_SETS
@@ -155,9 +158,14 @@ impl Session for MockSession {
                 SessionState::Ready
             }
             Command::Stop => {
+                game.zoom_enabled = false;
                 game.current = self.original;
                 game.current_form = None;
                 SessionState::Stopped
+            }
+            Command::Zoom(enabled) => {
+                game.zoom_enabled = enabled;
+                self.last.as_ref().map_or(SessionState::Ready, |r| r.state)
             }
             Command::Status | Command::Inspect => self.last.as_ref().map_or(SessionState::Ready, |r| r.state),
             Command::Form(form) => {

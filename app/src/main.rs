@@ -17,7 +17,7 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Shortcut, ShortcutSt
 
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(20);
 /// Bump when the usage notice text changes so users see it again.
-const NOTICE_VERSION: u32 = 1;
+const NOTICE_VERSION: u32 = 2;
 const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 const LICENSE: &str = "PolyForm Noncommercial 1.0.0";
 const KEEP_SESSION_LOGS: usize = 30;
@@ -86,6 +86,11 @@ fn select_skin(state: tauri::State<'_, AppState>, skin: u32) {
 #[tauri::command]
 fn select_form(state: tauri::State<'_, AppState>, form: String) {
     state.controller.select_form(form);
+}
+
+#[tauri::command]
+fn set_zoom(state: tauri::State<'_, AppState>, enabled: bool) -> Result<(), String> {
+    state.controller.set_zoom(enabled)
 }
 
 #[tauri::command]
@@ -350,6 +355,7 @@ fn main() {
             get_snapshot,
             select_skin,
             select_form,
+            set_zoom,
             restore_skin,
             refresh,
             app_info,

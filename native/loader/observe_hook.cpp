@@ -78,6 +78,7 @@ void copy_text(char (&out)[192],const std::string& text) {
 #include "owner_probe.h"
 #include "session_probe.h"
 #include "skin_resource_probe.h"
+#include "camera_zoom.h"
 #include "game_session.h"
 bool target_scope() {
     wchar_t image[32768];const DWORD count=GetModuleFileNameW(nullptr,image,32768);

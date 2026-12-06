@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Shared command queue: 1=apply, 2=restore, 3=stop, 4=inspect, 5=Lux model form.
+// Shared command queue: 1=apply, 2=restore, 3=stop, 4=inspect, 5=Lux model form, 6=zoom.
 // States: 0=starting, 1=ready, 2=active, 3=stopped, 4=recovery, 5=target changed.
 struct GameSession:SessionBinding {
     SlConfig config{};
@@ -7,6 +7,7 @@ struct GameSession:SessionBinding {
     bool initialized=false,ready_sent=false;
     char model[96]{};
     SessionProbeSites probe_sites{};
+    CameraZoom zoom{};
     OwnedStackLayer layer{};
     FormSkinSync form_skins{};
     SkinGearSync skin_gears{};
@@ -85,7 +86,7 @@ struct GameSession:SessionBinding {
     }
     void publish(SlStatus result,LONG sequence) {
         if(result==SL_OK&&form_status!=SL_OK)result=form_status;
-        auto& out=*work->shared;out.session_result=result;
+        auto& out=*work->shared;out.session_result=result;out.zoom_enabled=zoom.enabled?1:0;
         out.session_form=layer.recovery?sl_lux_form_count:(layer.owned?layer.form:0);
         if(result==SL_TARGET_CHANGED)out.session_state=5;
         else if(result==SL_RECOVERY_REQUIRED)out.session_state=4;
@@ -173,6 +174,7 @@ struct GameSession:SessionBinding {
             if(result==SL_OK){p.form_status=SL_OK;p.gear_selected=false;p.summons.selected=false;}
         }
         else if(command==3) {
+            const bool zoom_restored=p.zoom.set(false);
             SlState state{};state.struct_size=sizeof(state);
             result=p.clear_form();
             const auto stack=reinterpret_cast<uintptr_t>(p.config.object_data)+p.config.layout.character_stack_offset;
@@ -185,8 +187,14 @@ struct GameSession:SessionBinding {
             }
             if(result==SL_OK){p.form_status=SL_OK;p.gear_selected=false;p.summons.selected=false;}
             if(result==SL_OK&&p.api.state(p.core,&state)==SL_OK){out.session_skin=state.current_skin;out.session_encoded_skin=state.current_encoded_skin;}
+            if(!zoom_restored)result=SL_RECOVERY_REQUIRED;
             if(result==SL_OK)result=p.api.destroy(&p.core);
             if(result==SL_OK){p.finished=true;out.session_state=3;}
+        } else if(command==6) {
+            if(requested>1)result=SL_INVALID_ARGUMENT;
+            else if(!out.zoom_available)result=SL_UNSUPPORTED_BINDING;
+            else if(requested&&(p.form_status!=SL_OK||out.session_state>2))result=SL_UNSUPPORTED_BINDING;
+            else result=p.zoom.set(requested!=0)?SL_OK:SL_UPDATE_FAILED;
         } else if(command==4) {
             out.stack_probe={};out.stack_probe.schema_version=SL_STACK_PROBE_VERSION;out.stack_probe.sequence=uint32_t(sequence);
             out.stack_probe.render_tid=GetCurrentThreadId();out.stack_probe.refresh_calls=out.refresh_calls;
@@ -302,6 +310,8 @@ bool start_session(const std::shared_ptr<Work>& work,const skinlab::profile::Sna
         const auto update=find("character_data_stack_update"),getter=find("material_registry_getter"),swap=find("swap_chain");
         if(out.player_read_status!=1||!out.player_stable||!out.skin_fields_agree)
             throw std::runtime_error("Cannot read consistent current player skin data");
+        s->zoom.locate(image);
+        out.zoom_available=s->zoom.address?1:0;
         s->probe_sites=session_probe_sites(image,results);
         // Push/update are resolved by the shared recipes; the destructor is
         // resolved from push's direct call. 16.21 through 16.23 retain the same

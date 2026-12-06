@@ -514,13 +514,25 @@ svg { display: block; }
 
 /* Footer */
 .foot {
-  display: flex; justify-content: space-between; gap: 12px;
+  display: flex; align-items: center; gap: 12px;
   padding: 9px 18px 11px;
   border-top: 1px solid var(--border);
   color: var(--text-3);
   font-size: 12px;
 }
-#foot-meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.zoom-option {
+  display: inline-flex; align-items: center; gap: 6px; flex: none;
+  color: var(--text-2); font-weight: 500; cursor: pointer;
+}
+.zoom-option input { margin: 0; width: 15px; height: 15px; accent-color: var(--accent-strong); cursor: inherit; }
+.zoom-option:has(:checked) { color: var(--accent-strong); }
+.zoom-option:has(:disabled) { color: var(--text-3); cursor: default; }
+#hotkey-hint { flex: none; white-space: nowrap; }
+#foot-meta { margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#foot-meta.error { color: var(--danger); }
+@media (max-width: 420px) {
+  .foot { gap: 8px; padding-inline: 12px; }
+}
 kbd {
   display: inline-block;
   padding: 0 5px;
