@@ -26,7 +26,7 @@
 
 ## Features
 
-- **Experimental camera zoom** starts off each session. Check the camera zoom box in the footer to zoom out with the mouse wheel. Uncheck it to restore the limit. Closing SkinLab also attempts to restore it. An unsupported camera signature leaves skin selection available. Changing the zoom limit may affect fair play and put your account at risk.
+- **Experimental camera zoom** starts off each session. Check the camera zoom box in the footer to zoom out with the mouse wheel. Uncheck it to restore the limit. Closing SkinLab also attempts to restore it. An unsupported camera signature leaves skin selection available. The actual camera behavior still needs practice-mode validation. Changing the zoom limit may affect fair play and put your account at risk.
 
 - Detects the current champion automatically once a match loads.
 - Skins shown as art cards with search and rarity filters; click to apply locally, one click to restore.

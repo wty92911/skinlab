@@ -4,6 +4,8 @@
 
 参考 [LolInfiniteVision 的 visionSwitch](https://github.com/chengchulian/LolInfiniteVision/blob/53deb31/src/Constant.cpp)，只接入镜头缩放限制。防回弹是独立功能，未启用。视距沿用现有会话，不需要往游戏目录写入文件。接入时从完整可执行快照独立扫描，唯一命中并回读一致才上报 `zoom_available`。底栏复选框发送明确的 `zoom 1` 或 `zoom 0` 命令，由帧线程处理，确认后按 `zoom_enabled` 回显。每次切换重新核对完整指令上下文，停止会话或控制器断开时尝试恢复。恢复失败时保留恢复状态，禁止交接。
 
+目前只完成独立内存页、控制器和自建窗口检查，尚未在训练模式确认实际镜头效果。国服 `16.23.843.7614` 的磁盘文件未匹配到视距特征，磁盘结果不能代替运行时验证；皮肤功能的已验证版本不代表视距也已适配。
+
 可在仓库根目录用 MinGW-w64 运行独立测试，测试仅使用自建内存页。
 
 ```powershell
@@ -30,7 +32,7 @@ g++ -std=c++17 -O2 -Wall -Wextra -Werror -static -Inative/include -Inative/loade
 
 host 以 `--session` 启动时，接入失败也必须返回 `event: "session"` 的单行 JSON（尚未建成会话时用 `state: "invalid"` 并携带 `error`），不能返回普通观察报告。控制器据此分类错误；英雄尚未载入时等待重试，版本或关键特征检查失败时停止接入。`cargo xtask verify` 同时检查启动失败协议与正常 fixture 会话。
 
-适配时可向新的 host 会话发送 `inspect`：命令在已有帧线程执行，返回 `stack_probe`（schema 2），包括 stack 的 176 字节前缀、长度不超过 64 KiB 的候选层区间的头尾各最多 256 字节，以及 push、update、调用点上下文、层析构、gear 处理函数、registry getter 和交换链上下文各最多 4096 字节代码。另报告 stack 立即数引用总数，并采集前六处引用附近的代码；这些结构锚点可能不唯一，不据此确认字段或编码算法。代码和对象跨度均回读；回读变化、区间无效或目标改变会分别标记，失败采样不会复用旧序号。原始字节及回读一致仅用于分析，不证明引擎调用语义。观察模式的 `--probe-code` 只在采集线程读取代码，不建立帧会话、不解读模型层、不调用引擎。共享内存协议为 v19、core ABI 为 v3，host、DLL 和 fixture 必须同步重建；会话回复包含 `current_encoded_skin` 供诊断。UI 不提供采集命令；实际游戏采集仍须安排训练模式。
+适配时可向新的 host 会话发送 `inspect`：命令在已有帧线程执行，返回 `stack_probe`（schema 2），包括 stack 的 176 字节前缀、长度不超过 64 KiB 的候选层区间的头尾各最多 256 字节，以及 push、update、调用点上下文、层析构、gear 处理函数、registry getter 和交换链上下文各最多 4096 字节代码。另报告 stack 立即数引用总数，并采集前六处引用附近的代码；这些结构锚点可能不唯一，不据此确认字段或编码算法。代码和对象跨度均回读；回读变化、区间无效或目标改变会分别标记，失败采样不会复用旧序号。原始字节及回读一致仅用于分析，不证明引擎调用语义。观察模式的 `--probe-code` 只在采集线程读取代码，不建立帧会话、不解读模型层、不调用引擎。共享内存协议为 v21、core ABI 为 v3，host、DLL 和 fixture 必须同步重建；会话回复包含 `current_encoded_skin` 供诊断。UI 不提供采集命令；实际游戏采集仍须安排训练模式。
 
 `stack_probe.models` 按已确认的 `0xA0` 层布局只读采集基础模型及最多八个额外层的模型名、皮肤编号与 gear；超出时保留头四层和顶端四层，带总数、截断及逐层读取状态。模型字符串有长度、字符范围和回读检查；整批末尾复核已采模型和原始区间，容器／目标改变时丢弃结构化结果。布局不符时仍保留原始区间，不将其解释成有效模型。读取成功不证明对象归属或技能实际使用该层。
 
@@ -48,7 +50,7 @@ host 以 `--session` 启动时，接入失败也必须返回 `event: "session"` 
 
 正常停止后，新 host 可用新共享内存重新接入同一对局。帧桥通过游戏窗口属性发布进程内交接接口（POD ABI v1），同一或不同 bundle 的组件均在原 Present 线程确认旧会话恢复完成、core 已销毁且无自建层后，替换会话回调并重新读取原皮。跨 DLL 只传 POD 和函数指针，C++ 对象由创建它的组件释放；不覆盖占用中的文件，不卸载旧模块，新接口之间不叠加 Present 桥。活动会话、恢复未完成、接口 ABI 或交换链变化时拒绝替换；旧共享内存保持停止。只覆盖同一游戏窗口和交换链，不宣称支持窗口销毁重建。
 
-调试流程：正常关闭 SkinLab，确认停止还原成功，以 `cargo xtask native --bundle session-<新名称>` 同步构建 host、DLL 和 fixture，执行 `cargo xtask verify`，再运行开发版；它读取 `out/current.json`，也可用 `SKINLAB_NATIVE_DIR` 指定新 bundle。共享内存 v19、core ABI v3 与当前 host／DLL 配套，帧桥 ABI 不兼容时才需下一局。无交接接口的旧版首次迁移只在明确确认旧会话已停止的训练调试中进行，会保留旧空转帧桥；不能向仍活动或恢复失败的旧版直接加载新组件。`cargo xtask verify` 在同一自建窗口加载三个目录的 DLL，检查交接、应用、停止还原、重复接入与恢复失败拒绝，并确认 Present 表未变、各组件仍驻留。
+调试流程：正常关闭 SkinLab，确认停止还原成功，以 `cargo xtask native --bundle session-<新名称>` 同步构建 host、DLL 和 fixture，执行 `cargo xtask verify`，再运行开发版；它读取 `out/current.json`，也可用 `SKINLAB_NATIVE_DIR` 指定新 bundle。共享内存 v21、core ABI v3 与当前 host／DLL 配套，帧桥 ABI 不兼容时才需下一局。无交接接口的旧版首次迁移只在明确确认旧会话已停止的训练调试中进行，会保留旧空转帧桥；不能向仍活动或恢复失败的旧版直接加载新组件。`cargo xtask verify` 在同一自建窗口加载三个目录的 DLL，检查交接、应用、停止还原、重复接入与恢复失败拒绝，并确认 Present 表未变、各组件仍驻留。
 
 16.23.840.6595 女枪训练局已完成旧会话停止还原、新接口接入及新 bundle 再次交接：游戏 PID 与帧线程均保持不变，两次停止均返回原皮 0、result 0，重新应用 69 后 gear 为 0。旧版首次迁移与新版之间的交接分别核对，不将进程仍存活单独当作成功依据。
 
