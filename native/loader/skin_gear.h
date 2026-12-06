@@ -12,6 +12,7 @@ struct SkinGearSync {
     inline static constexpr Rule rules[]={
         {"Katarina",29,36,6},
         {"MissFortune",69,75,3},
+        {"Sona",77,77,3},
     };
     const char* champion=nullptr;
     DWORD thread=0;

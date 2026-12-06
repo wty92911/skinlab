@@ -248,6 +248,17 @@ bool check_skin_gear() {
            ||own.apply(75)!=SL_OK||own.gear()!=0
            ||own.restore()!=SL_OK||own.skin()!=69||own.gear()!=original)return false;
     }
+    // Sona 77 stores its spell resolvers in three gears. Original DJ (6)
+    // has no gear family and must not inherit this skin's initialization.
+    GearFixture dj{};
+    if(!dj.initialize(56,0xff,"Sona")||dj.apply(6)!=SL_OK||dj.gear()!=0xff
+       ||dj.apply(77)!=SL_OK||dj.gear()!=0)return false;
+    dj.gear()=2;
+    if(dj.apply(77)!=SL_OK||dj.gear()!=2)return false;
+    dj.fail_next=true;
+    if(dj.apply(6)!=SL_UPDATE_FAILED||dj.skin()!=77||dj.gear()!=2
+       ||dj.apply(6)!=SL_OK||dj.gear()!=0xff
+       ||dj.restore()!=SL_OK||dj.skin()!=56||dj.gear()!=0xff)return false;
     // No write through borrowed models, invalid identity, or a different thread.
     const char* borrowed="OtherHero";std::memcpy(f.object+0x98,&borrowed,sizeof(borrowed));
     if(f.gears.begin(f.config,f.stack(),29)!=SL_INCONSISTENT_STATE||f.gear()!=0xff)return false;
