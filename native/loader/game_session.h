@@ -323,7 +323,6 @@ bool start_session(const std::shared_ptr<Work>& work,const skinlab::profile::Sna
             s->layer.destroy=reinterpret_cast<SlLayerDestroy>(image.module_base+s->probe_sites.rvas[3]);
         }
         s->slot=image.module_base+player.rva;s->player=out.player_address;s->update=image.module_base+update.rva;
-        s->resource_update.notifications=SkinResourceUpdate::admitted(image.module_base,image.image_size,update.rva);
         std::memcpy(s->model,out.model_name,strnlen(out.model_name,sizeof(s->model)-1));
         s->form_skins.champion=s->model;
         s->skin_gears.champion=s->model;

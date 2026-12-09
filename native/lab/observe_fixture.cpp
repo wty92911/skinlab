@@ -328,7 +328,7 @@ int wmain(int argc,wchar_t** argv) {
     if(!check_owner_probe())return 16;
     if(!check_owner_link())return 17;
     if(!check_minion_binding()||!check_attachment_binding())return 18;
-    if(!check_skin_resource_probe())return 19;
+    if(!check_skin_resource_probe()||!check_skin_resource_update())return 19;
     HANDLE mapping=OpenFileMappingW(FILE_MAP_READ|FILE_MAP_WRITE,FALSE,argv[1]);if(!mapping)return 3;
     shared=static_cast<SlObserveShared*>(MapViewOfFile(mapping,FILE_MAP_READ|FILE_MAP_WRITE,0,0,sizeof(SlObserveShared)));
     ready=OpenEventW(EVENT_MODIFY_STATE,FALSE,(std::wstring(argv[1])+L"-ready").c_str());

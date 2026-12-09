@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The engine's second bool is not the public SlRefresh force flag. In the
-// observed body true skips resource notifications; the engine's push calls it
-// with false. Admit that path only for the verified notification branches.
+// observed body true skips the 0x18/0x20 notifications. In particular, 0x18
+// reloads spell slots, including gameplay-dependent replacements and cooldown
+// display state. A cosmetic refresh must not take the engine push's false path.
+// Keep the byte checks below solely for the read-only resource probe.
 struct SkinResourceUpdate {
     inline static constexpr uint8_t entry[]={
         0x88,0x54,0x24,0x10,0x55,0x53,0x56,0x57,0x41,0x54,0x41,0x55,0x41,0x56,0x41,0x57,
@@ -21,7 +23,6 @@ struct SkinResourceUpdate {
     };
     inline static constexpr uint8_t notify18[]={0x49,0x8b,0x8d,0x30,0x01,0x00,0x00,0x48,0x8d,0x55,0xcf,0x48,0x8b,0x01,0xff,0x50,0x18};
     inline static constexpr uint8_t notify20[]={0x49,0x8b,0x8d,0x30,0x01,0x00,0x00,0x48,0x8d,0x55,0xc7,0x48,0x8b,0x01,0xff,0x50,0x20};
-    bool notifications=false;
     static bool admitted(uintptr_t base,uint32_t size,uint32_t update) {
         if(base>UINTPTR_MAX-size||!update||update>=size||size-update<0x616)return false;
         uint8_t prologue[sizeof(entry)]{},flow[sizeof(notification_flow)]{},again[sizeof(notification_flow)]{};
@@ -30,7 +31,7 @@ struct SkinResourceUpdate {
         return local_copy(base+update,again,sizeof(prologue))&&!std::memcmp(prologue,again,sizeof(prologue))
             &&local_copy(base+update+0x576,again,sizeof(again))&&!std::memcmp(flow,again,sizeof(flow));
     }
-    void invoke(uintptr_t update,void* stack) const {
-        reinterpret_cast<void(__fastcall*)(void*,bool)>(update)(stack,!notifications);
+    static void invoke(uintptr_t update,void* stack) {
+        reinterpret_cast<void(__fastcall*)(void*,bool)>(update)(stack,true);
     }
 };

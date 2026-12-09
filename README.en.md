@@ -44,6 +44,8 @@ Elementalist Lux offers ten elemental forms, switched manually under the champio
 
 Special behavior is adapted and verified per mechanism; a selectable catalog entry does not imply full support for every effect. MVP T1 Miss Fortune's automatic post-R weapon cycling and three W effect variants remain pending. See the [adaptation guide](docs/ADAPTATION.md) and [TODO](docs/TODO.md) for current coverage and limitations.
 
+Skin refreshes now skip resource notifications that reload spell slots, reducing interference with cooldown displays and evolved or weapon-swapped abilities. Kha'Zix and Aphelios still need practice-mode regression checks. Persistent effects, such as an existing Malzahar passive shield, may temporarily retain their previous appearance.
+
 ## Download
 
 Get `SkinLab_*_x64-setup.exe` from [Releases](https://github.com/wty92911/skinlab/releases). Each release highlights the currently verified game build, catalog version and changes, with `SHA256SUMS.txt`. The installer is unsigned and needs administrator rights; some security software may flag it because it loads a component into the game process.
