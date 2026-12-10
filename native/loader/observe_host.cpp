@@ -559,6 +559,32 @@ void owned_test() {
     for(size_t i=0;i<4;++i)check("codec_v3_independent_golden",
         skinlab::codec::encode(skins_v3[i],2,28,0x5050669b,0,0x57e1606e,0x0d37fa35)==encoded_v3[i]
         &&skinlab::codec::decode(encoded_v3[i],2,28,0x5050669b,0,0x57e1606e,0x0d37fa35)==skins_v3[i]);
+    // 16.24 captured decoder: no trailing operation after SUB. Keep the
+    // independent stack reference and reject competing/changed candidates.
+    decoder.regions[0].bytes={0x8b,0x9f,0xdc,0x0b,0,0,0xc1,0xcb,0x0c,0x81,0xf3,0x11,0x36,0x96,0xf1,0x81,0xeb,0x26,0xda,0x6d,0x7f,0x48,0x8d,0x8f,0x68,0x36,0,0,0xe8,0x10,0x84,0xf8,0xff,0x48,0x8b,0xce,0x4c,0x8b,0,0x85,0xdb};
+    decoder.expected_bytes=decoder.copied_bytes=decoder.regions[0].bytes.size();
+    stack.candidate.field_offset=0x3668;
+    auto parse_v4=[&]() {
+        auto result=skinlab::profile::analyze(decoder,skinlab::profile::recovered_rules(),reread,&decoder);
+        for(auto& r:result)if(r.name==stack.name)r=stack;
+        return result;
+    };
+    parsed=parse_v4();selected=skinlab::profile::skin_codec(parsed);
+    check("codec_v4_recipe_fields_and_keys",selected&&selected->codec_kind==2&&selected->field_offset==0xbdc
+        &&selected->referenced_stack_offset==0x3668&&selected->rotate_first==12&&selected->rotate_second==0
+        &&selected->xor_key==0xf1963611&&selected->add_key==0x7f6dda26&&selected->xor_key_second==0);
+    for(auto& r:parsed)if(r.name==stack.name)r.candidate.field_offset=0x3648;
+    check("codec_v4_rejects_stack_disagreement",!skinlab::profile::skin_codec(parsed));
+    parsed=parse_v4();
+    for(auto& r:parsed)if(r.name=="skin_id_decoding_with_final_xor"){r.has_candidate=true;r.state=skinlab::profile::State::RereadEqual;}
+    check("codec_v4_rejects_multiple_algorithms",!skinlab::profile::skin_codec(parsed));
+    decoder.regions[0].bytes[8]=32;parsed=parse_v4();
+    check("codec_v4_rejects_invalid_rotate",!skinlab::profile::skin_codec(parsed));
+    decoder.regions[0].bytes[8]=12;
+    const uint32_t skins_v4[]={0,1,11,999,UINT32_MAX},encoded_v4[]={0xbec378ef,0xbec368ef,0xbec208ef,0xbe81c8ef,0xbec348ef};
+    for(size_t i=0;i<5;++i)check("codec_v4_independent_golden",
+        skinlab::codec::encode(skins_v4[i],2,12,0xf1963611,0,0x7f6dda26)==encoded_v4[i]
+        &&skinlab::codec::decode(encoded_v4[i],2,12,0xf1963611,0,0x7f6dda26)==skins_v4[i]);
     const uint32_t skins[]={0,1,999,UINT32_MAX},encoded[]={0x3e179126,0x3e1791a6,0x3e1584a6,0x38179126};
     for(size_t i=0;i<4;++i)check("codec_v2_independent_golden",
         skinlab::codec::encode(skins[i],1,25,0x5f0510b1,14,0x54cd83ae)==encoded[i]

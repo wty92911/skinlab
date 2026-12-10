@@ -50,7 +50,7 @@ typedef struct SlLayout {
     uint32_t rotation_a;
     uint32_t xor_key;
     uint32_t rotation_b;
-    uint32_t codec_kind; /* 0: legacy; 1: ROR/XOR/SUB/ROR; 2: ROR/XOR/SUB/XOR decoder */
+    uint32_t codec_kind; /* 0: legacy; 1: ROR/XOR/SUB/ROR; 2: ROR/XOR/SUB/XOR (zero final key also permits ROR/XOR/SUB) */
     uint32_t add_key;
     uint32_t xor_key_second;
 } SlLayout;

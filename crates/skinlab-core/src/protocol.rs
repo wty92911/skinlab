@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 //! Line protocol spoken by `skinlab-observe-host.exe --session`: one command
 //! per stdin line, one JSON reply per stdout line.
-//! Native components use shared-memory v19 and core ABI v3 and must be rebuilt together.
+//! Native components use shared-memory v22 and core ABI v3 and must be rebuilt together.
 //! Cross-bundle frame callbacks use a separate in-process POD ABI v1; modules stay resident.
 
 use serde::{Deserialize, Serialize};

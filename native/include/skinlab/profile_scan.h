@@ -9,7 +9,7 @@
 // This is an observation library, not a game binding or a function caller.
 // A caller must keep its module reference alive throughout collection/reread.
 namespace skinlab { namespace profile {
-enum class Recipe { RipRelative, CallOrEntry, FirstWildcardU32, SkinEncoding, SkinDecodingWithSubtract, SkinDecodingWithFinalXor };
+enum class Recipe { RipRelative, CallOrEntry, FirstWildcardU32, SkinEncoding, SkinDecodingWithSubtract, SkinDecodingWithFinalXor, SkinDecodingSubtractOnly };
 enum class State { Missing, Ambiguous, Incomplete, Invalid, Changed, ReadFailed,
                    SnapshotOnly, RereadEqual };
 struct Rule {
@@ -53,6 +53,7 @@ struct Result {
     Candidate candidate;
 };
 // Exactly one admitted codec alternative; ambiguous/incomplete alternatives block it.
+bool is_skin_codec_rule(const std::string& name);
 const Candidate* skin_codec(const std::vector<Result>&);
 using ReadRva = bool (*)(void*, uint32_t, void*, size_t);
 // Validates snapshot bounds, nonoverlap and a 128 MiB cap. Deadline expiry or any

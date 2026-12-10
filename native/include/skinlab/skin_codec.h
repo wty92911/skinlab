@@ -12,6 +12,7 @@ inline uint32_t left(uint32_t value,uint32_t count) {
 // kind 0 is the 16.21 encoder. kind 1 inverts the 16.22 decoder:
 // ROR(encoded,a), XOR key, SUB add_key, ROR b (all arithmetic modulo 2^32).
 // kind 2 is 16.23: ROR(encoded,a), XOR key, SUB add_key, XOR second_key.
+// 16.24 uses kind 2 with second_key=0 (no final XOR).
 inline uint32_t encode(uint32_t skin,uint32_t kind,uint32_t a,uint32_t key,uint32_t b,uint32_t add_key,uint32_t second_key=0) {
     if(kind==2)return left(((skin^second_key)+add_key)^key,a);
     return kind==1?left((left(skin,b)+add_key)^key,a):right(right(skin,a)^key,b);

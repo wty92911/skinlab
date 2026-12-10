@@ -72,7 +72,8 @@ struct DiskImage {
     }
 };
 bool required_disk_rule(const std::string& name) {
-    const char* names[]={"local_player","character_data_stack","skin_id_encoding","skin_id_decoding_with_subtract","skin_id_decoding_with_final_xor","character_data_stack_update",
+    if(skinlab::profile::is_skin_codec_rule(name))return true;
+    const char* names[]={"local_player","character_data_stack","character_data_stack_update",
                          "material_registry_getter","swap_chain"};
     return std::any_of(std::begin(names),std::end(names),[&](const char* value){return name==value;});
 }
@@ -86,7 +87,7 @@ int scan_disk_image(const wchar_t* path) {
         results=skinlab::profile::analyze(image.snapshot,skinlab::profile::recovered_rules(),DiskImage::reread,&image);
     }catch(const std::exception& e){error=e.what();}
     size_t unique=0;
-    for(const auto& r:results)if(required_disk_rule(r.name)&&r.name!="skin_id_encoding"&&r.name!="skin_id_decoding_with_subtract"&&r.name!="skin_id_decoding_with_final_xor"&&r.has_candidate)++unique;
+    for(const auto& r:results)if(required_disk_rule(r.name)&&!skinlab::profile::is_skin_codec_rule(r.name)&&r.has_candidate)++unique;
     const auto* codec=skinlab::profile::skin_codec(results);
     std::cout<<"{\"schema_version\":1,\"scope\":\"disk\",\"disk_sha256\":"<<std::quoted(digest)
         <<",\"required_rules_unique\":"<<(unique==5&&codec?"true":"false")

@@ -52,6 +52,8 @@ Get `SkinLab_*_x64-setup.exe` from [Releases](https://github.com/wty92911/skinla
 
 Currently verified game build: **16.23.843.7614 (CN)**. Compatible small updates can connect through runtime code and champion data resolution without a version allowlist update.
 
+Connection validation for 16.24.845.8005 is fixed; Kha'Zix skin selection has succeeded on the frame thread. Restoration and evolution visuals still await practice-mode verification.
+
 Requires **Windows 11 x64**. **Windows 10 does not work**, based on previous testing.
 
 ## Build from source
